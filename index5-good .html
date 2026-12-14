@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Multi-System Web Emulator - Dynamic Library</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            height: 100vh;
+            display: flex;
+            background: #121212;
+            color: #e0e0e0;
+        }
+        #sidebar {
+            width: 380px;
+            background: #1e1e1e;
+            border-right: 1px solid #333;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+        #sidebar-header {
+            padding: 16px 20px;
+            background: #252525;
+            border-bottom: 1px solid #333;
+        }
+        #sidebar-header h2 {
+            margin: 0 0 10px 0;
+            font-size: 1.2rem;
+        }
+        #system-select {
+            width: 100%;
+            padding: 8px 12px;
+            margin-bottom: 10px;
+            border-radius: 4px;
+            border: 1px solid #444;
+            background: #121212;
+            color: #fff;
+            font-size: 0.9rem;
+            cursor: pointer;
+        }
+        #system-select:focus {
+            outline: none;
+            border-color: #666;
+        }
+        #search-box {
+            width: 100%;
+            padding: 8px 12px;
+            border-radius: 4px;
+            border: 1px solid #444;
+            background: #121212;
+            color: #fff;
+            font-size: 0.9rem;
+        }
+        #search-box:focus {
+            outline: none;
+            border-color: #666;
+        }
+        #game-list {
+            overflow-y: auto;
+            flex: 1;
+            padding: 10px;
+        }
+        #game-list a.game-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 8px 12px;
+            color: #b0b0b0;
+            text-decoration: none;
+            border-radius: 4px;
+            margin-bottom: 4px;
+            font-size: 0.9rem;
+            transition: background 0.2s, color 0.2s;
+        }
+        #game-list a.game-item:hover, #game-list a.game-item.active {
+            background: #333;
+            color: #ffffff;
+        }
+        #game-list img.box-art-thumb {
+            width: 36px;
+            height: 36px;
+            object-fit: cover;
+            border-radius: 3px;
+            background: #121212;
+            flex-shrink: 0;
+        }
+        #main-content {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            gap: 16px;
+        }
+        #box-art-preview {
+            display: none;
+            max-width: 240px;
+            max-height: 160px;
+            object-fit: contain;
+            border-radius: 6px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+        }
+        #emulator-wrapper {
+            width: 640px;
+            height: 480px;
+            max-width: 100%;
+            background: #000;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        #game {
+            width: 100%;
+            height: 100%;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="sidebar">
+        <div id="sidebar-header">
+            <h2 id="library-title">Game Library (Loading...)</h2>
+            <select id="system-select" onchange="switchSystem()"></select>
+            <input type="text" id="search-box" placeholder="Filter games..." onkeyup="filterGames()">
+        </div>
+        <div id="game-list">
+            <a style="color: #888;">Scanning folder...</a>
+        </div>
+    </div>
+
+    <div id="main-content">
+        <img id="box-art-preview" alt="Game Box Art" />
+        <div id="emulator-wrapper">
+            <div id="game"></div>
+        </div>
+    </div>
+
+    <script type="text/javascript">
+        const SYSTEMS = {
+            "mame2003": { name: "MAME 2003", biosUrl: "", core: "mame2003", path: "/roms/mame2003/", extensions: ['.img', '.iso', '.chd', '.bin', '.zip'] },
+            "arcade": { name: "Arcade", biosUrl: "", core: "fbneo", path: "/roms/arcade/", extensions: ['.img', '.iso', '.chd', '.bin', '.zip'] },
+	        "nes": { name: "NES", biosUrl: "", core: "nes", path: "/roms/nes/", extensions: ['.nes', '.fds', '.unif', '.unf', '.img', '.iso', '.chd', '.bin', '.zip'] },
+            "snes": { name: "SNES", biosUrl: "", core: "snes", path: "/roms/snes/", extensions: ['.smc', '.sfc', '.img', '.iso', '.chd', '.bin', '.zip'] },
+	        "n64": { name: "Nintendo 64 (N64)", biosUrl: "", core: "n64", path: "/roms/n64/", extensions: ['.n64', '.v64', '.z64', '.img', '.iso', '.chd', '.bin', '.zip'] },
+			"gb": { name: "Game Boy (GB)", biosUrl: "", core: "gb", path: "/roms/gb/", extensions: ['.gb', '.img', '.iso', '.chd', '.bin', '.zip'] },
+            "gbc": { name: "Game Boy Color (GBC)", biosUrl: "", core: "gb", path: "/roms/gbc/", extensions: ['.gbc', '.img', '.iso', '.chd', '.bin', '.zip'] },
+            "gba": { name: "Game Boy Advance (GBA)", biosUrl: "", core: "gba", path: "/roms/gba/", extensions: ['.gba', '.img', '.iso', '.chd', '.bin', '.zip'] },
+            "nds": { name: "Nintendo DS", biosUrl: "", core: "nds", path: "/roms/nds/", extensions: ['.nds', '.img', '.iso', '.chd', '.bin', '.zip'] },
+            "3ds": { name: "Nintendo 3DS (WIP)", biosUrl: "", core: "3ds", path: "/roms/3ds/", extensions: ['.3ds', '.cci', '.cxi', '.img', '.iso', '.chd', '.bin', '.zip'] },
+		    "vb": { name: "Virtual Boy", biosUrl: "", core: "vb", path: "/roms/vb/", extensions: ['.vb', '.vboy', '.img', '.iso', '.chd', '.bin', '.zip'] },
+			"segams": { name: "Sega Master System", biosUrl: "", core: "segaMS", path: "/roms/segams/", extensions: ['.sms', '.img', '.iso', '.chd', '.bin', '.zip'] },
+            "segamd": { name: "Sega Genesis / Mega Drive", biosUrl: "", core: "segaMD", path: "/roms/segamd/", extensions: ['.md', '.gen', '.smd', '.img', '.iso', '.chd', '.bin', '.zip'] },
+            "segacd": { name: "Sega CD", biosUrl: "/bios/bios_CD_U.bin", core: "segaCD", path: "/roms/segacd/", extensions: ['.img', '.iso', '.chd', '.bin', '.zip'] },
+            "sega32x": { name: "Sega 32X", biosUrl: "", core: "sega32x", path: "/roms/sega32x/", extensions: ['.32x', '.img', '.iso', '.chd', '.bin', '.zip'] },
+            "segasaturn": { name: "Sega Saturn (WIP)", biosUrl: "", core: "segasaturn", path: "/roms/segasaturn/", extensions: ['.img', '.iso', '.chd', '.bin', '.zip'] },
+            "segagg": { name: "Sega Game Gear", biosUrl: "", core: "segagg", path: "/roms/segagg/", extensions: ['.gg', '.img', '.iso', '.chd', '.bin', '.zip'] },
+			"atari2600": { name: "Atari 2600", biosUrl: "", core: "atari2600", path: "/roms/atari2600/", extensions: ['.a26', '.bin', '.img', '.iso', '.chd', '.zip'] },
+            "atari5200": { name: "Atari 5200", biosUrl: "", core: "atari5200", path: "/roms/atari5200/", extensions: ['.a52', '.bin', '.img', '.iso', '.chd', '.zip'] },
+            "atari7800": { name: "Atari 7800", biosUrl: "", core: "atari7800", path: "/roms/atari7800/", extensions: ['.a78', '.bin', '.img', '.iso', '.chd', '.zip'] },
+			"jaguar": { name: "Atari Jaguar", biosUrl: "", core: "jaguar", path: "/roms/jaguar/", extensions: ['.j64', '.jag', '.img', '.iso', '.chd', '.bin', '.zip'] },
+            "lynx": { name: "Atari Lynx", biosUrl: "", core: "lynx", path: "/roms/lynx/", extensions: ['.lnx', '.img', '.iso', '.chd', '.bin', '.zip'] },
+            "3do": { name: "3DO", core: "3do", biosUrl: "", path: "/roms/3do/", extensions: ['.img', '.iso', '.chd', '.bin', '.zip'] },
+            "tg16": { name: "TurboGrafx-16", biosUrl: "", core: "mednafen_pce", path: "/roms/tg16/", extensions: ['.pce', '.img', '.iso', '.chd', '.bin', '.zip'] },
+            "tgcd": { name: "TurboGrafx-CD", biosUrl: "/bios/syscard3.pce", core: "mednafen_pce", path: "/roms/tgcd/", extensions: ['.img', '.iso', '.chd', '.bin', '.zip'] },
+            "psx": { name: "PlayStation (PSX)", biosUrl: "/bios/scph5501.bin", core: "psx", path: "/roms/psx/", extensions: ['.pbp', '.img', '.iso', '.chd', '.bin', '.zip'] },
+            "psp": { name: "PSP (WIP)", biosUrl: "", core: "psp", path: "/roms/psp/", extensions: ['.cso', '.pbp', '.img', '.iso', '.chd', '.bin', '.zip'] },
+			"ngp": { name: "NEO-GEO Pocket", biosUrl: "", core: "mednafen_ngp", path: "/roms/ngp/", extensions: ['.gg', '.img', '.iso', '.chd', '.bin', '.zip'] },
+			"ngpc": { name: "NEO-GEO Pocket Color", biosUrl: "", core: "mednafen_ngp", path: "/roms/ngpc/", extensions: ['.gg', '.img', '.iso', '.chd', '.bin', '.zip'] },
+			"ws": { name: "WonderSwan", biosUrl: "", core: "mednafen_wswan", path: "/roms/ws/", extensions: ['.gg', '.img', '.iso', '.chd', '.bin', '.zip'] },
+			"wsc": { name: "WonderSwan Color", biosUrl: "", core: "mednafen_wswan", path: "/roms/wsc/", extensions: ['.gg', '.img', '.iso', '.chd', '.bin', '.zip'] },
+	        "coleco": { name: "ColecoVision", biosUrl: "/bios/colecovision.rom", core: "coleco", path: "/roms/coleco/", extensions: ['.col', '.rom', '.img', '.iso', '.chd', '.bin', '.zip'] },
+			"c64": { name: "Commodore 64 (WIP)", biosUrl: "JiffyDOS_C64.bin", core: "c64", path: "/roms/c64/", extensions: ['.d64', '.img', '.iso', '.chd', '.bin', '.zip'] },
+			"c128": { name: "Commodore 128 (WIP)", biosUrl: "JiffyDOS_C128.bin", core: "c128", path: "/roms/c128/", extensions: ['.gg', '.img', '.iso', '.chd', '.bin', '.zip'] },
+			"amiga": { name: "Commodore Amiga (WIP)", biosUrl: "kick40068.A4000", core: "amiga", path: "/roms/amiga/", extensions: ['.lha', '.img', '.iso', '.chd', '.bin', '.zip'] },
+			"amigacd": { name: "Commodore Amiga CD (WIP)", biosUrl: "kick40060.CD32", core: "amiga", path: "/roms/amigacd/", extensions: ['.lha', '.img', '.iso', '.chd', '.bin', '.zip'] },
+			"amigacdtv": { name: "Commodore Amiga CDTV (WIP)", biosUrl: "kick34005.CDTV", core: "amiga", path: "/roms/amigacdtv/", extensions: ['.gg', '.img', '.iso', '.chd', '.bin', '.zip'] },
+			"pet": { name: "Commodore PET (WIP)", biosUrl: "", core: "pet", path: "/roms/pet/", extensions: ['.gg', '.img', '.iso', '.chd', '.bin', '.zip'] },
+			"plus4": { name: "Commodore Plus4 (WIP)", biosUrl: "", core: "plus4", path: "/roms/plus4/", extensions: ['.gg', '.img', '.iso', '.chd', '.bin', '.zip'] },
+			"vic20": { name: "Commodore VIC-20 (WIP)", biosUrl: "", core: "vic20", path: "/roms/vic20/", extensions: ['.gg', '.img', '.iso', '.chd', '.bin', '.zip'] }
+
+        };
+
+        let currentSystemKey = "mame2003";
+
+        function getBoxArtUrl(systemKey, gameName) {
+            return `/images/box-art/${encodeURIComponent(systemKey)}/${encodeURIComponent(gameName)}.png`;
+        }
+
+        function stopEmulator() {
+            if (window.EJS_emulator) {
+                try {
+                    if (typeof window.EJS_emulator.exit === 'function') {
+                        window.EJS_emulator.exit();
+                    } else if (window.EJS_emulator.gameManager && typeof window.EJS_emulator.gameManager.exit === 'function') {
+                        window.EJS_emulator.gameManager.exit();
+                    } else if (typeof window.EJS_emulator.pause === 'function') {
+                        window.EJS_emulator.pause(true);
+                    }
+                } catch (e) {
+                    console.warn('Error stopping EmulatorJS instance:', e);
+                }
+
+                // Close any lingering WebAudio contexts created by the core
+                try {
+                    if (window.EJS_emulator.Module && window.EJS_emulator.Module.SDL2 && window.EJS_emulator.Module.SDL2.audioContext) {
+                        window.EJS_emulator.Module.SDL2.audioContext.close();
+                    }
+                } catch (e) {}
+
+                window.EJS_emulator = null;
+            }
+
+            // Remove injected EmulatorJS scripts and stylesheets
+            document.querySelectorAll('script[src*="data/"], link[href*="data/"], #ejs-loader').forEach(el => el.remove());
+
+            // Clear and reset the game container
+            const wrapper = document.getElementById('emulator-wrapper');
+            if (wrapper) {
+                wrapper.innerHTML = "<div id='game'></div>";
+            }
+        }
+
+        function populateSystemDropdown() {
+            const select = document.getElementById('system-select');
+            select.innerHTML = '';
+            for (const [key, config] of Object.entries(SYSTEMS)) {
+                const option = document.createElement('option');
+                option.value = key;
+                option.textContent = config.name;
+                select.appendChild(option);
+            }
+            const urlParams = new URLSearchParams(window.location.search);
+            const paramSys = urlParams.get('sys');
+            if (paramSys && SYSTEMS[paramSys]) {
+                currentSystemKey = paramSys;
+            }
+            select.value = currentSystemKey;
+        }
+
+        function switchSystem() {
+            stopEmulator();
+            const preview = document.getElementById('box-art-preview');
+            if (preview) {
+                preview.style.display = 'none';
+                preview.removeAttribute('src');
+            }
+            const select = document.getElementById('system-select');
+            currentSystemKey = select.value;
+            document.getElementById('search-box').value = '';
+            fetchGameLibrary();
+        }
+
+        async function fetchGameLibrary() {
+            const sys = SYSTEMS[currentSystemKey];
+            const gameListContainer = document.getElementById('game-list');
+            document.getElementById('library-title').textContent = `${sys.name} (Loading...)`;
+            gameListContainer.innerHTML = '<a style="color: #888;">Scanning folder...</a>';
+
+            try {
+                const response = await fetch(sys.path);
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                const htmlText = await response.text();
+                
+                const parser = new DOMParser();
+                const doc = parser.parseFromString(htmlText, 'text/html');
+                const links = doc.querySelectorAll('a');
+                
+                gameListContainer.innerHTML = '';
+                
+                let count = 0;
+                links.forEach(link => {
+                    let href = link.getAttribute('href');
+                    
+                    if (href && !href.startsWith('?') && !href.endsWith('/')) {
+                        let decodedHref = decodeURIComponent(href);
+                        let fileName = decodedHref.split('/').pop();
+                        const dotIndex = fileName.lastIndexOf('.');
+                        
+                        if (dotIndex !== -1) {
+                            const ext = fileName.substring(dotIndex).toLowerCase();
+                            if (sys.extensions.includes(ext)) {
+                                count++;
+                                let displayTitle = fileName.substring(0, dotIndex);
+                                const boxArtUrl = getBoxArtUrl(currentSystemKey, displayTitle);
+                                
+                                const a = document.createElement('a');
+                                a.href = '#';
+                                a.className = 'game-item';
+
+                                const thumb = document.createElement('img');
+                                thumb.className = 'box-art-thumb';
+                                thumb.src = boxArtUrl;
+                                thumb.alt = `${displayTitle} box art`;
+                                thumb.loading = 'lazy';
+                                thumb.onerror = function() {
+                                    this.style.display = 'none';
+                                };
+
+                                const label = document.createElement('span');
+                                label.textContent = displayTitle;
+
+                                a.appendChild(thumb);
+                                a.appendChild(label);
+
+                                a.onclick = function(e) {
+                                    e.preventDefault();
+                                    loadGame(fileName, displayTitle, this);
+                                };
+                                gameListContainer.appendChild(a);
+                            }
+                        }
+                    }
+                });
+                
+                document.getElementById('library-title').textContent = `${sys.name} (${count})`;
+                
+                const firstGameLink = gameListContainer.querySelector('a.game-item');
+                if (firstGameLink) {
+                    firstGameLink.click();
+                } else {
+                    gameListContainer.innerHTML = `<p style="padding: 10px; color: #ff6b6b;">No game files found in ${sys.path}</p>`;
+                }
+            } catch (error) {
+                console.error('Error fetching game directory:', error);
+                document.getElementById('library-title').textContent = `${sys.name} (0)`;
+                gameListContainer.innerHTML = `<p style="padding: 10px; color: #ff6b6b;">Failed to scan ${sys.path}. Ensure directory browsing is enabled on your server.</p>`;
+            }
+        }
+
+        function filterGames() {
+            const query = document.getElementById('search-box').value.toLowerCase();
+            const links = document.querySelectorAll('#game-list a.game-item');
+            links.forEach(link => {
+                const text = link.textContent.toLowerCase();
+                link.style.display = text.includes(query) ? 'flex' : 'none';
+            });
+        }
+
+        function updateBoxArtPreview(gameName) {
+            const preview = document.getElementById('box-art-preview');
+            if (!preview) return;
+            const artUrl = getBoxArtUrl(currentSystemKey, gameName);
+            preview.onload = function() {
+                this.style.display = 'block';
+            };
+            preview.onerror = function() {
+                this.style.display = 'none';
+                this.removeAttribute('src');
+            };
+            preview.src = artUrl;
+            preview.alt = `${gameName} box art`;
+        }
+
+        function loadGame(romFileName, displayTitle, element) {
+            stopEmulator();
+
+            const sys = SYSTEMS[currentSystemKey];
+
+            if (element) {
+                document.querySelectorAll('#game-list a.game-item').forEach(a => a.classList.remove('active'));
+                element.classList.add('active');
+            }
+
+            updateBoxArtPreview(displayTitle);
+
+            window.EJS_player = '#game';
+            window.EJS_core = sys.core;
+            window.EJS_biosUrl = sys.biosUrl;
+            window.EJS_gameUrl = sys.path + romFileName;
+            window.EJS_pathtodata = 'data/';
+
+            const script = document.createElement('script');
+            script.id = 'ejs-loader';
+            script.src = 'data/loader.js';
+            document.body.appendChild(script);
+        }
+
+        window.onload = function() {
+            populateSystemDropdown();
+            fetchGameLibrary();
+        };
+    </script>
+</body>
+</html>

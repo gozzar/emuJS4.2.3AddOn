@@ -1,0 +1,924 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Multi-System Web Emulator - Dynamic Library</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            height: 100vh;
+            display: flex;
+            background: #121212;
+            color: #e0e0e0;
+            overflow: hidden;
+        }
+        #sidebar {
+            width: 360px;
+            background: #1e1e1e;
+            border-right: 1px solid #333;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            flex-shrink: 0;
+        }
+        #sidebar-header {
+            padding: 16px 20px;
+            background: #252525;
+            border-bottom: 1px solid #333;
+        }
+        #sidebar-header h2 {
+            margin: 0 0 10px 0;
+            font-size: 1.2rem;
+        }
+        #system-select {
+            width: 100%;
+            padding: 8px 12px;
+            margin-bottom: 10px;
+            border-radius: 4px;
+            border: 1px solid #444;
+            background: #121212;
+            color: #fff;
+            font-size: 0.9rem;
+            cursor: pointer;
+        }
+        #system-select:focus {
+            outline: none;
+            border-color: #666;
+        }
+        #search-box {
+            width: 100%;
+            padding: 8px 12px;
+            border-radius: 4px;
+            border: 1px solid #444;
+            background: #121212;
+            color: #fff;
+            font-size: 0.9rem;
+        }
+        #search-box:focus, .cheat-input:focus {
+            outline: none;
+            border-color: #666;
+        }
+        #game-list {
+            overflow-y: auto;
+            flex: 1;
+            padding: 10px;
+        }
+        #game-list a.game-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 8px 12px;
+            color: #b0b0b0;
+            text-decoration: none;
+            border-radius: 4px;
+            margin-bottom: 4px;
+            font-size: 0.9rem;
+            transition: background 0.2s, color 0.2s;
+        }
+        #game-list a.game-item:hover, #game-list a.game-item.active {
+            background: #333;
+            color: #ffffff;
+        }
+        #game-list img.box-art-thumb {
+            width: 36px;
+            height: 36px;
+            object-fit: cover;
+            border-radius: 3px;
+            background: #121212;
+            flex-shrink: 0;
+        }
+        #workspace {
+            flex: 1;
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+        }
+        #main-content {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            gap: 14px;
+            overflow-y: auto;
+        }
+        #top-actions {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        #box-art-preview {
+            display: none;
+            max-width: 240px;
+            max-height: 140px;
+            object-fit: contain;
+            border-radius: 6px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+        }
+        #emulator-wrapper {
+            width: 640px;
+            height: 480px;
+            max-width: 100%;
+            background: #000;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+            border-radius: 8px;
+            overflow: hidden;
+            flex-shrink: 0;
+        }
+        #game {
+            width: 100%;
+            height: 100%;
+        }
+        #rom-download-controls {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+        }
+        .btn {
+            padding: 8px 16px;
+            background: #252525;
+            color: #e0e0e0;
+            text-decoration: none;
+            border: 1px solid #444;
+            border-radius: 4px;
+            font-size: 0.9rem;
+            cursor: pointer;
+            transition: background 0.2s, color 0.2s, border-color 0.2s, opacity 0.2s;
+        }
+        .btn:hover:not(.downloading) {
+            background: #333;
+            color: #fff;
+            border-color: #666;
+        }
+        #rom-download-link {
+            display: none;
+        }
+        #rom-download-link.downloading {
+            opacity: 0.7;
+            pointer-events: none;
+        }
+        #rom-download-status {
+            display: none;
+            font-size: 0.85rem;
+            color: #ff6b6b;
+        }
+
+        /* Cheats Drawer */
+        #cheats-panel {
+            width: 340px;
+            background: #1b1b1b;
+            border-left: 1px solid #333;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            flex-shrink: 0;
+            transition: width 0.2s ease, border 0.2s ease;
+        }
+        #cheats-panel.collapsed {
+            width: 0;
+            border-left: none;
+            overflow: hidden;
+        }
+        #cheats-header {
+            padding: 16px;
+            background: #252525;
+            border-bottom: 1px solid #333;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+        #cheats-header h3 {
+            margin: 0;
+            font-size: 1rem;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        #cheats-body {
+            flex: 1;
+            overflow-y: auto;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .cheat-card {
+            background: #242424;
+            border: 1px solid #363636;
+            border-radius: 6px;
+            padding: 10px 12px;
+        }
+        .cheat-title {
+            font-size: 0.88rem;
+            font-weight: bold;
+            color: #fff;
+            margin-bottom: 4px;
+        }
+        .cheat-code-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin-top: 6px;
+        }
+        .cheat-code {
+            font-family: Consolas, Monaco, monospace;
+            font-size: 0.82rem;
+            background: #121212;
+            color: #7ee787;
+            padding: 4px 8px;
+            border-radius: 4px;
+            border: 1px solid #333;
+            word-break: break-all;
+            flex: 1;
+        }
+        .cheat-note {
+            font-size: 0.78rem;
+            color: #a0a0a0;
+            margin-top: 4px;
+        }
+        .copy-btn {
+            padding: 4px 8px;
+            font-size: 0.75rem;
+            background: #2f2f2f;
+            color: #e0e0e0;
+            border: 1px solid #4a4a4a;
+            border-radius: 4px;
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+        .copy-btn:hover {
+            background: #404040;
+            color: #fff;
+        }
+        #add-cheat-form {
+            border-top: 1px solid #333;
+            padding: 12px;
+            background: #202020;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        #add-cheat-form h4 {
+            margin: 0;
+            font-size: 0.85rem;
+            color: #ccc;
+        }
+        .cheat-input {
+            width: 100%;
+            padding: 7px 10px;
+            border-radius: 4px;
+            border: 1px solid #444;
+            background: #121212;
+            color: #fff;
+            font-size: 0.82rem;
+        }
+        .empty-cheats {
+            color: #999;
+            font-size: 0.85rem;
+            line-height: 1.45;
+            background: #222;
+            padding: 12px;
+            border-radius: 6px;
+            border: 1px dashed #3a3a3a;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="sidebar">
+        <div id="sidebar-header">
+            <h2 id="library-title">Game Library (Loading...)</h2>
+            <select id="system-select" onchange="switchSystem()"></select>
+            <input type="text" id="search-box" placeholder="Filter games..." onkeyup="filterGames()">
+        </div>
+        <div id="game-list">
+            <a style="color: #888;">Scanning folder...</a>
+        </div>
+    </div>
+
+    <div id="workspace">
+        <div id="main-content">
+            <div id="top-actions">
+                <img id="box-art-preview" alt="Game Box Art" />
+                <button type="button" class="btn" id="toggle-cheats-btn" onclick="toggleCheatsPanel()">Toggle Cheats</button>
+            </div>
+            <div id="emulator-wrapper">
+                <div id="game"></div>
+            </div>
+            <div id="rom-download-controls">
+                <a id="rom-download-link" role="button" class="btn" onclick="triggerRomDownload(event)">Download ROM</a>
+                <div id="rom-download-status" role="status" aria-live="polite"></div>
+            </div>
+        </div>
+
+        <aside id="cheats-panel" aria-label="Game Cheats">
+            <div id="cheats-header">
+                <h3 id="cheats-game-title">Cheats</h3>
+                <button type="button" class="copy-btn" onclick="toggleCheatsPanel()">Hide</button>
+            </div>
+            <div id="cheats-body">
+                <div class="empty-cheats">Select a game to view available cheats, codes, or add your own.</div>
+            </div>
+            <form id="add-cheat-form" onsubmit="addCustomCheat(event)">
+                <h4>Add Custom Cheat for Current Game</h4>
+                <input type="text" id="custom-cheat-name" class="cheat-input" placeholder="Cheat name (e.g., Infinite Health)" required>
+                <input type="text" id="custom-cheat-code" class="cheat-input" placeholder="Code or combo (e.g., 7E0DBE09 or Up, Up, Down, Down)" required>
+                <button type="submit" class="btn">Save &amp; Apply Cheat</button>
+            </form>
+        </aside>
+    </div>
+
+    <script type="text/javascript">
+        const SYSTEMS = {
+            "mame2003": { name: "MAME 2003", biosUrl: "", core: "mame2003", path: "/roms/mame2003/", extensions: ['.img', '.iso', '.chd', '.bin', '.zip'] },
+            "arcade": { name: "Arcade", biosUrl: "", core: "fbneo", path: "/roms/arcade/", extensions: ['.img', '.iso', '.chd', '.bin', '.zip'] },
+            "nes": { name: "NES", biosUrl: "", core: "nes", path: "/roms/nes/", extensions: ['.nes', '.fds', '.unif', '.unf', '.img', '.iso', '.chd', '.bin', '.zip'] },
+            "snes": { name: "SNES", biosUrl: "", core: "snes", path: "/roms/snes/", extensions: ['.smc', '.sfc', '.img', '.iso', '.chd', '.bin', '.zip'] },
+            "n64": { name: "Nintendo 64 (N64)", biosUrl: "", core: "n64", path: "/roms/n64/", extensions: ['.n64', '.v64', '.z64', '.img', '.iso', '.chd', '.bin', '.zip'] },
+            "gb": { name: "Game Boy (GB)", biosUrl: "", core: "gb", path: "/roms/gb/", extensions: ['.gb', '.img', '.iso', '.chd', '.bin', '.zip'] },
+            "gbc": { name: "Game Boy Color (GBC)", biosUrl: "", core: "gb", path: "/roms/gbc/", extensions: ['.gbc', '.img', '.iso', '.chd', '.bin', '.zip'] },
+            "gba": { name: "Game Boy Advance (GBA)", biosUrl: "", core: "gba", path: "/roms/gba/", extensions: ['.gba', '.img', '.iso', '.chd', '.bin', '.zip'] },
+            "nds": { name: "Nintendo DS", biosUrl: "", core: "nds", path: "/roms/nds/", extensions: ['.nds', '.img', '.iso', '.chd', '.bin', '.zip'] },
+            "3ds": { name: "Nintendo 3DS (WIP)", biosUrl: "", core: "3ds", path: "/roms/3ds/", extensions: ['.3ds', '.cci', '.cxi', '.img', '.iso', '.chd', '.bin', '.zip'] },
+            "vb": { name: "Virtual Boy", biosUrl: "", core: "vb", path: "/roms/vb/", extensions: ['.vb', '.vboy', '.img', '.iso', '.chd', '.bin', '.zip'] },
+            "segams": { name: "Sega Master System", biosUrl: "", core: "segaMS", path: "/roms/segams/", extensions: ['.sms', '.img', '.iso', '.chd', '.bin', '.zip'] },
+            "segamd": { name: "Sega Genesis / Mega Drive", biosUrl: "", core: "segaMD", path: "/roms/segamd/", extensions: ['.md', '.gen', '.smd', '.img', '.iso', '.chd', '.bin', '.zip'] },
+            "segacd": { name: "Sega CD", biosUrl: "/bios/bios_CD_U.bin", core: "segaCD", path: "/roms/segacd/", extensions: ['.img', '.iso', '.chd', '.bin', '.zip'] },
+            "sega32x": { name: "Sega 32X", biosUrl: "", core: "sega32x", path: "/roms/sega32x/", extensions: ['.32x', '.img', '.iso', '.chd', '.bin', '.zip'] },
+            "segasaturn": { name: "Sega Saturn (WIP)", biosUrl: "", core: "segasaturn", path: "/roms/segasaturn/", extensions: ['.img', '.iso', '.chd', '.bin', '.zip'] },
+            "segagg": { name: "Sega Game Gear", biosUrl: "", core: "segagg", path: "/roms/segagg/", extensions: ['.gg', '.img', '.iso', '.chd', '.bin', '.zip'] },
+            "atari2600": { name: "Atari 2600", biosUrl: "", core: "atari2600", path: "/roms/atari2600/", extensions: ['.a26', '.bin', '.img', '.iso', '.chd', '.zip'] },
+            "atari5200": { name: "Atari 5200", biosUrl: "", core: "atari5200", path: "/roms/atari5200/", extensions: ['.a52', '.bin', '.img', '.iso', '.chd', '.zip'] },
+            "atari7800": { name: "Atari 7800", biosUrl: "", core: "atari7800", path: "/roms/atari7800/", extensions: ['.a78', '.bin', '.img', '.iso', '.chd', '.zip'] },
+            "jaguar": { name: "Atari Jaguar", biosUrl: "", core: "jaguar", path: "/roms/jaguar/", extensions: ['.j64', '.jag', '.img', '.iso', '.chd', '.bin', '.zip'] },
+            "lynx": { name: "Atari Lynx", biosUrl: "", core: "lynx", path: "/roms/lynx/", extensions: ['.lnx', '.img', '.iso', '.chd', '.bin', '.zip'] },
+            "3do": { name: "3DO", core: "3do", biosUrl: "", path: "/roms/3do/", extensions: ['.img', '.iso', '.chd', '.bin', '.zip'] },
+            "tg16": { name: "TurboGrafx-16", biosUrl: "", core: "mednafen_pce", path: "/roms/tg16/", extensions: ['.pce', '.img', '.iso', '.chd', '.bin', '.zip'] },
+            "tgcd": { name: "TurboGrafx-CD", biosUrl: "/bios/syscard3.pce", core: "mednafen_pce", path: "/roms/tgcd/", extensions: ['.img', '.iso', '.chd', '.bin', '.zip'] },
+            "psx": { name: "PlayStation (PSX)", biosUrl: "/bios/scph5501.bin", core: "psx", path: "/roms/psx/", extensions: ['.pbp', '.img', '.iso', '.chd', '.bin', '.zip'] },
+            "psp": { name: "PSP (WIP)", biosUrl: "", core: "psp", path: "/roms/psp/", extensions: ['.cso', '.pbp', '.img', '.iso', '.chd', '.bin', '.zip'] },
+            "ngp": { name: "NEO-GEO Pocket", biosUrl: "", core: "mednafen_ngp", path: "/roms/ngp/", extensions: ['.gg', '.img', '.iso', '.chd', '.bin', '.zip'] },
+            "ngpc": { name: "NEO-GEO Pocket Color", biosUrl: "", core: "mednafen_ngp", path: "/roms/ngpc/", extensions: ['.gg', '.img', '.iso', '.chd', '.bin', '.zip'] },
+            "ws": { name: "WonderSwan", biosUrl: "", core: "mednafen_wswan", path: "/roms/ws/", extensions: ['.gg', '.img', '.iso', '.chd', '.bin', '.zip'] },
+            "wsc": { name: "WonderSwan Color", biosUrl: "", core: "mednafen_wswan", path: "/roms/wsc/", extensions: ['.gg', '.img', '.iso', '.chd', '.bin', '.zip'] },
+            "coleco": { name: "ColecoVision", biosUrl: "/bios/colecovision.rom", core: "coleco", path: "/roms/coleco/", extensions: ['.col', '.rom', '.img', '.iso', '.chd', '.bin', '.zip'] },
+            "c64": { name: "Commodore 64 (WIP)", biosUrl: "JiffyDOS_C64.bin", core: "c64", path: "/roms/c64/", extensions: ['.d64', '.img', '.iso', '.chd', '.bin', '.zip'] },
+            "c128": { name: "Commodore 128 (WIP)", biosUrl: "JiffyDOS_C128.bin", core: "c128", path: "/roms/c128/", extensions: ['.gg', '.img', '.iso', '.chd', '.bin', '.zip'] },
+            "amiga": { name: "Commodore Amiga (WIP)", biosUrl: "kick40068.A4000", core: "amiga", path: "/roms/amiga/", extensions: ['.lha', '.img', '.iso', '.chd', '.bin', '.zip'] },
+            "amigacd": { name: "Commodore Amiga CD (WIP)", biosUrl: "kick40060.CD32", core: "amiga", path: "/roms/amigacd/", extensions: ['.lha', '.img', '.iso', '.chd', '.bin', '.zip'] },
+            "amigacdtv": { name: "Commodore Amiga CDTV (WIP)", biosUrl: "kick34005.CDTV", core: "amiga", path: "/roms/amigacdtv/", extensions: ['.gg', '.img', '.iso', '.chd', '.bin', '.zip'] },
+            "pet": { name: "Commodore PET (WIP)", biosUrl: "", core: "pet", path: "/roms/pet/", extensions: ['.gg', '.img', '.iso', '.chd', '.bin', '.zip'] },
+            "plus4": { name: "Commodore Plus4 (WIP)", biosUrl: "", core: "plus4", path: "/roms/plus4/", extensions: ['.gg', '.img', '.iso', '.chd', '.bin', '.zip'] },
+            "vic20": { name: "Commodore VIC-20 (WIP)", biosUrl: "", core: "vic20", path: "/roms/vic20/", extensions: ['.gg', '.img', '.iso', '.chd', '.bin', '.zip'] }
+        };
+
+        const CHEATS_DB = {
+            nes: {
+                "super mario bros": [
+                    { name: "Infinite Lives", code: "SZLZZZ", note: "Game Genie" },
+                    { name: "Start on World 8", code: "YAOZAG", note: "Game Genie" }
+                ],
+                "contra": [
+                    { name: "30 Lives Code", code: "Up, Up, Down, Down, Left, Right, Left, Right, B, A, Start", note: "Title screen button combo" },
+                    { name: "Spread Gun Always", code: "GOUUIA", note: "Game Genie" }
+                ],
+                "the legend of zelda": [
+                    { name: "Start with Sword", code: "ATLGNY", note: "Game Genie" },
+                    { name: "Infinite Health", code: "SZLZZZ", note: "Game Genie" }
+                ]
+            },
+            snes: {
+                "super mario world": [
+                    { name: "Infinite Lives", code: "7E0DBE63", note: "Pro Action Replay / RAM" },
+                    { name: "Always Cape Mario", code: "7E00DF02", note: "Pro Action Replay / RAM" }
+                ],
+                "donkey kong country": [
+                    { name: "99 Lives", code: "7E060463", note: "Pro Action Replay / RAM" }
+                ]
+            },
+            gba: {
+                "pokemon emerald": [
+                    { name: "Master Ball in Mart", code: "82005274 0001", note: "CodeBreaker" },
+                    { name: "Max Money", code: "82025838 423F / 8202583A 000F", note: "CodeBreaker" }
+                ]
+            },
+            segamd: {
+                "sonic the hedgehog": [
+                    { name: "Level Select", code: "Up, Down, Left, Right", note: "Hold A on Title Screen" },
+                    { name: "Debug Mode", code: "1, 9, 9, 2, 1, 1, 2, 4", note: "Sound Test in Level Select" }
+                ]
+            },
+            psx: {
+                "crash bandicoot": [
+                    { name: "All Gems / Clear Codes", code: "Use in-game level/password screen", note: "PSX" }
+                ]
+            }
+        };
+
+        const externalCheatsCache = {};
+        let currentSystemKey = "mame2003";
+        let currentGameInfo = { fileName: "", title: "" };
+        let activeRomDownload = { url: "", fileName: "" };
+
+        function normalizeTitle(str) {
+            return (str || "")
+                .toLowerCase()
+                .replace(/\(.*?\)|\[.*?\]/g, " ")
+                .replace(/[^a-z0-9]+/g, " ")
+                .trim();
+        }
+
+        function getCustomCheatsStorageKey(systemKey, gameTitle) {
+            return `custom_cheats_${systemKey}_${normalizeTitle(gameTitle)}`;
+        }
+
+        function loadCustomCheats(systemKey, gameTitle) {
+            try {
+                const raw = localStorage.getItem(getCustomCheatsStorageKey(systemKey, gameTitle));
+                return raw ? JSON.parse(raw) : [];
+            } catch (_) {
+                return [];
+            }
+        }
+
+        function saveCustomCheat(systemKey, gameTitle, cheatObj) {
+            const existing = loadCustomCheats(systemKey, gameTitle);
+            existing.push(cheatObj);
+            localStorage.setItem(getCustomCheatsStorageKey(systemKey, gameTitle), JSON.stringify(existing));
+        }
+
+        async function fetchSystemCheatsJson(systemKey) {
+            if (externalCheatsCache[systemKey]) {
+                return externalCheatsCache[systemKey];
+            }
+            try {
+                const res = await fetch(`/cheats/${encodeURIComponent(systemKey)}.json`);
+                if (!res.ok) {
+                    externalCheatsCache[systemKey] = {};
+                    return {};
+                }
+                const data = await res.json();
+                externalCheatsCache[systemKey] = data && typeof data === "object" ? data : {};
+                return externalCheatsCache[systemKey];
+            } catch (_) {
+                externalCheatsCache[systemKey] = {};
+                return {};
+            }
+        }
+
+        function extractCheatsForGame(sourceMap, gameTitle, romFileName) {
+            if (!sourceMap) return [];
+            const candidates = [
+                gameTitle,
+                romFileName,
+                normalizeTitle(gameTitle),
+                normalizeTitle(romFileName)
+            ];
+
+            for (const [key, list] of Object.entries(sourceMap)) {
+                const normKey = normalizeTitle(key);
+                if (
+                    candidates.some(c => c && (c.toLowerCase() === key.toLowerCase() || normalizeTitle(c) === normKey))
+                ) {
+                    if (Array.isArray(list)) {
+                        return list.map(item => {
+                            if (Array.isArray(item)) {
+                                return { name: item[0] || "Cheat", code: item[1] || "", note: "" };
+                            }
+                            return {
+                                name: item.name || item.desc || "Cheat",
+                                code: item.code || item.value || "",
+                                note: item.note || ""
+                            };
+                        });
+                    }
+                }
+            }
+            return [];
+        }
+
+        async function getCheatsForCurrentGame(systemKey, gameTitle, romFileName) {
+            const builtInMap = CHEATS_DB[systemKey] || {};
+            const externalMap = await fetchSystemCheatsJson(systemKey);
+
+            const builtInCheats = extractCheatsForGame(builtInMap, gameTitle, romFileName);
+            const externalCheats = extractCheatsForGame(externalMap, gameTitle, romFileName);
+            const customCheats = loadCustomCheats(systemKey, gameTitle);
+
+            return [...customCheats, ...externalCheats, ...builtInCheats];
+        }
+
+        function renderCheatsList(gameTitle, cheats) {
+            const titleEl = document.getElementById("cheats-game-title");
+            const bodyEl = document.getElementById("cheats-body");
+            titleEl.textContent = gameTitle ? `Cheats: ${gameTitle}` : "Cheats";
+
+            if (!gameTitle) {
+                bodyEl.innerHTML = `<div class="empty-cheats">Select a game to view available cheats, codes, or add your own.</div>`;
+                return;
+            }
+
+            if (!cheats.length) {
+                bodyEl.innerHTML = `
+                    <div class="empty-cheats">
+                        No preset cheats found for <strong>${escapeHtml(gameTitle)}</strong> yet.<br><br>
+                        Add custom cheats below, or place a JSON file at <code>/cheats/${escapeHtml(currentSystemKey)}.json</code>.
+                    </div>`;
+                return;
+            }
+
+            bodyEl.innerHTML = cheats.map((c, idx) => `
+                <div class="cheat-card">
+                    <div class="cheat-title">${escapeHtml(c.name)}</div>
+                    <div class="cheat-code-row">
+                        <code class="cheat-code" id="cheat-code-${idx}">${escapeHtml(c.code)}</code>
+                        <button type="button" class="copy-btn" onclick="copyCheatCode('${escapeJs(c.code)}', this)">Copy</button>
+                    </div>
+                    ${c.note ? `<div class="cheat-note">${escapeHtml(c.note)}</div>` : ""}
+                </div>
+            `).join("");
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;");
+        }
+
+        function escapeJs(str) {
+            return String(str)
+                .replace(/\\/g, "\\\\")
+                .replace(/'/g, "\\'")
+                .replace(/\n/g, "\\n");
+        }
+
+        function copyCheatCode(code, btn) {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(code).catch(() => {});
+            }
+            const original = btn.textContent;
+            btn.textContent = "Copied!";
+            setTimeout(() => { btn.textContent = original; }, 1200);
+        }
+
+        async function addCustomCheat(event) {
+            event.preventDefault();
+            if (!currentGameInfo.title) return;
+
+            const nameInput = document.getElementById("custom-cheat-name");
+            const codeInput = document.getElementById("custom-cheat-code");
+            const name = nameInput.value.trim();
+            const code = codeInput.value.trim();
+            if (!name || !code) return;
+
+            saveCustomCheat(currentSystemKey, currentGameInfo.title, {
+                name,
+                code,
+                note: "Custom cheat"
+            });
+
+            nameInput.value = "";
+            codeInput.value = "";
+
+            const updatedCheats = await getCheatsForCurrentGame(
+                currentSystemKey,
+                currentGameInfo.title,
+                currentGameInfo.fileName
+            );
+            renderCheatsList(currentGameInfo.title, updatedCheats);
+            window.EJS_cheats = updatedCheats.map(c => [c.name, c.code]);
+        }
+
+        function toggleCheatsPanel() {
+            document.getElementById("cheats-panel").classList.toggle("collapsed");
+        }
+
+        function getBoxArtUrl(systemKey, gameName) {
+            return `/images/box-art/${encodeURIComponent(systemKey)}/${encodeURIComponent(gameName)}.png`;
+        }
+
+        function setRomDownloadStatus(message = '') {
+            const statusEl = document.getElementById('rom-download-status');
+            if (!statusEl) return;
+
+            if (message) {
+                statusEl.textContent = message;
+                statusEl.style.display = 'block';
+            } else {
+                statusEl.textContent = '';
+                statusEl.style.display = 'none';
+            }
+        }
+
+        function updateRomDownloadLink(romUrl = '', fileName = '', unavailableMessage = '') {
+            const link = document.getElementById('rom-download-link');
+            if (!link) return;
+
+            setRomDownloadStatus(unavailableMessage);
+
+            if (romUrl) {
+                activeRomDownload = { url: romUrl, fileName: fileName || 'rom' };
+                link.href = romUrl;
+                link.setAttribute('download', fileName || 'rom');
+                link.classList.remove('downloading');
+                link.textContent = `Download ${fileName || 'ROM'}`;
+                link.style.display = 'inline-block';
+            } else {
+                activeRomDownload = { url: '', fileName: '' };
+                link.removeAttribute('href');
+                link.removeAttribute('download');
+                link.classList.remove('downloading');
+                link.textContent = 'Download ROM';
+                link.style.display = 'none';
+            }
+        }
+
+        function startDirectAnchorDownload(href, fileName) {
+            const tempLink = document.createElement('a');
+            tempLink.href = href;
+            tempLink.download = fileName;
+            tempLink.rel = 'noopener';
+            document.body.appendChild(tempLink);
+            tempLink.click();
+            document.body.removeChild(tempLink);
+        }
+
+        async function triggerRomDownload(event) {
+            if (event) event.preventDefault();
+
+            const link = document.getElementById('rom-download-link');
+            const romUrl = activeRomDownload.url || (link && link.getAttribute('href'));
+            if (!romUrl) {
+                setRomDownloadStatus('File not available on site.');
+                return;
+            }
+
+            const fileName = activeRomDownload.fileName || 'rom';
+            setRomDownloadStatus('');
+
+            if (link) {
+                link.classList.add('downloading');
+                link.textContent = `Downloading ${fileName}...`;
+            }
+
+            try {
+                const response = await fetch(romUrl);
+                if (!response.ok) {
+                    setRomDownloadStatus('File not available on site.');
+                    return;
+                }
+
+                const blob = await response.blob();
+                const blobUrl = URL.createObjectURL(blob);
+                startDirectAnchorDownload(blobUrl, fileName);
+                setTimeout(() => URL.revokeObjectURL(blobUrl), 1500);
+            } catch (err) {
+                console.warn('Blob ROM download failed, verifying file availability:', err);
+                try {
+                    const headRes = await fetch(romUrl, { method: 'HEAD' });
+                    if (!headRes.ok && headRes.status !== 405) {
+                        setRomDownloadStatus('File not available on site.');
+                        return;
+                    }
+                    startDirectAnchorDownload(romUrl, fileName);
+                } catch (_) {
+                    setRomDownloadStatus('File not available on site.');
+                }
+            } finally {
+                if (link && activeRomDownload.url) {
+                    link.classList.remove('downloading');
+                    link.textContent = `Download ${fileName}`;
+                }
+            }
+        }
+
+        function clearEmulatorGlobals() {
+            const keys = [
+                'EJS_player', 'EJS_core', 'EJS_gameName', 'EJS_gameUrl',
+                'EJS_biosUrl', 'EJS_pathtodata', 'EJS_gameParentUrl',
+                'EJS_startOnLoaded', 'EJS_emulator', 'EJS_cheats'
+            ];
+            keys.forEach((k) => {
+                try {
+                    delete window[k];
+                } catch (_) {
+                    window[k] = undefined;
+                }
+            });
+        }
+
+        function stopEmulator() {
+            if (window.EJS_emulator) {
+                try {
+                    if (typeof window.EJS_emulator.exit === 'function') {
+                        window.EJS_emulator.exit();
+                    } else if (window.EJS_emulator.gameManager && typeof window.EJS_emulator.gameManager.exit === 'function') {
+                        window.EJS_emulator.gameManager.exit();
+                    } else if (typeof window.EJS_emulator.pause === 'function') {
+                        window.EJS_emulator.pause(true);
+                    }
+                } catch (e) {
+                    console.warn('Error stopping EmulatorJS instance:', e);
+                }
+
+                try {
+                    if (window.EJS_emulator.Module && window.EJS_emulator.Module.SDL2 && window.EJS_emulator.Module.SDL2.audioContext) {
+                        window.EJS_emulator.Module.SDL2.audioContext.close();
+                    }
+                } catch (e) {}
+            }
+
+            clearEmulatorGlobals();
+
+            document.querySelectorAll('script[src*="data/"], link[href*="data/"], #ejs-loader').forEach(el => el.remove());
+
+            const wrapper = document.getElementById('emulator-wrapper');
+            if (wrapper) {
+                wrapper.innerHTML = "<div id='game'></div>";
+            }
+
+            updateRomDownloadLink();
+        }
+
+        function populateSystemDropdown() {
+            const select = document.getElementById('system-select');
+            select.innerHTML = '';
+            for (const [key, config] of Object.entries(SYSTEMS)) {
+                const option = document.createElement('option');
+                option.value = key;
+                option.textContent = config.name;
+                select.appendChild(option);
+            }
+            const urlParams = new URLSearchParams(window.location.search);
+            const paramSys = urlParams.get('sys');
+            if (paramSys && SYSTEMS[paramSys]) {
+                currentSystemKey = paramSys;
+            }
+            select.value = currentSystemKey;
+        }
+
+        function switchSystem() {
+            stopEmulator();
+            currentGameInfo = { fileName: "", title: "" };
+            renderCheatsList("", []);
+            const preview = document.getElementById('box-art-preview');
+            if (preview) {
+                preview.style.display = 'none';
+                preview.removeAttribute('src');
+            }
+            const select = document.getElementById('system-select');
+            currentSystemKey = select.value;
+            document.getElementById('search-box').value = '';
+            fetchGameLibrary();
+        }
+
+        async function fetchGameLibrary() {
+            const sys = SYSTEMS[currentSystemKey];
+            const gameListContainer = document.getElementById('game-list');
+            document.getElementById('library-title').textContent = `${sys.name} (Loading...)`;
+            gameListContainer.innerHTML = '<a style="color: #888;">Scanning folder...</a>';
+
+            try {
+                const response = await fetch(sys.path);
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                const htmlText = await response.text();
+                
+                const parser = new DOMParser();
+                const doc = parser.parseFromString(htmlText, 'text/html');
+                const links = doc.querySelectorAll('a');
+                
+                gameListContainer.innerHTML = '';
+                
+                let count = 0;
+                links.forEach(link => {
+                    let href = link.getAttribute('href');
+                    
+                    if (href && !href.startsWith('?') && !href.endsWith('/')) {
+                        let decodedHref = decodeURIComponent(href);
+                        let fileName = decodedHref.split('/').pop();
+                        const dotIndex = fileName.lastIndexOf('.');
+                        
+                        if (dotIndex !== -1) {
+                            const ext = fileName.substring(dotIndex).toLowerCase();
+                            if (sys.extensions.includes(ext)) {
+                                count++;
+                                let displayTitle = fileName.substring(0, dotIndex);
+                                const boxArtUrl = getBoxArtUrl(currentSystemKey, displayTitle);
+                                
+                                const a = document.createElement('a');
+                                a.href = '#';
+                                a.className = 'game-item';
+
+                                const thumb = document.createElement('img');
+                                thumb.className = 'box-art-thumb';
+                                thumb.src = boxArtUrl;
+                                thumb.alt = `${displayTitle} box art`;
+                                thumb.loading = 'lazy';
+                                thumb.onerror = function() {
+                                    this.style.display = 'none';
+                                };
+
+                                const label = document.createElement('span');
+                                label.textContent = displayTitle;
+
+                                a.appendChild(thumb);
+                                a.appendChild(label);
+
+                                a.onclick = function(e) {
+                                    e.preventDefault();
+                                    loadGame(fileName, displayTitle, this);
+                                };
+                                gameListContainer.appendChild(a);
+                            }
+                        }
+                    }
+                });
+                
+                document.getElementById('library-title').textContent = `${sys.name} (${count})`;
+                
+                const firstGameLink = gameListContainer.querySelector('a.game-item');
+                if (firstGameLink) {
+                    firstGameLink.click();
+                } else {
+                    gameListContainer.innerHTML = `<p style="padding: 10px; color: #ff6b6b;">No game files found in ${sys.path}</p>`;
+                }
+            } catch (error) {
+                console.error('Error fetching game directory:', error);
+                document.getElementById('library-title').textContent = `${sys.name} (0)`;
+                gameListContainer.innerHTML = `<p style="padding: 10px; color: #ff6b6b;">Failed to scan ${sys.path}. Ensure directory browsing is enabled on your server.</p>`;
+            }
+        }
+
+        function filterGames() {
+            const query = document.getElementById('search-box').value.toLowerCase();
+            const links = document.querySelectorAll('#game-list a.game-item');
+            links.forEach(link => {
+                const text = link.textContent.toLowerCase();
+                link.style.display = text.includes(query) ? 'flex' : 'none';
+            });
+        }
+
+        function updateBoxArtPreview(gameName) {
+            const preview = document.getElementById('box-art-preview');
+            if (!preview) return;
+            const artUrl = getBoxArtUrl(currentSystemKey, gameName);
+            preview.onload = function() {
+                this.style.display = 'block';
+            };
+            preview.onerror = function() {
+                this.style.display = 'none';
+                this.removeAttribute('src');
+            };
+            preview.src = artUrl;
+            preview.alt = `${gameName} box art`;
+        }
+
+        async function loadGame(romFileName, displayTitle, element) {
+            stopEmulator();
+
+            const sys = SYSTEMS[currentSystemKey];
+            const romUrl = sys.path + encodeURIComponent(romFileName);
+            currentGameInfo = { fileName: romFileName, title: displayTitle };
+
+            if (element) {
+                document.querySelectorAll('#game-list a.game-item').forEach(a => a.classList.remove('active'));
+                element.classList.add('active');
+            }
+
+            updateBoxArtPreview(displayTitle);
+            updateRomDownloadLink(romUrl, romFileName);
+
+            const gameCheats = await getCheatsForCurrentGame(currentSystemKey, displayTitle, romFileName);
+            renderCheatsList(displayTitle, gameCheats);
+
+            window.EJS_player = '#game';
+            window.EJS_core = sys.core;
+            window.EJS_biosUrl = sys.biosUrl;
+            window.EJS_gameUrl = romUrl;
+            window.EJS_pathtodata = '/data/';
+            window.EJS_cheats = gameCheats.map(c => [c.name, c.code]);
+
+            const script = document.createElement('script');
+            script.id = 'ejs-loader';
+            script.src = 'data/loader.js';
+            document.body.appendChild(script);
+        }
+
+        window.onload = function() {
+            populateSystemDropdown();
+            fetchGameLibrary();
+        };
+    </script>
+</body>
+</html>

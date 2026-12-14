@@ -1,0 +1,1682 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>myjsemu — Server ROM &amp; .DAT Auditor</title>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --panel: #181b24;
+      --border: #2a2f3d;
+      --text: #e6e9f0;
+      --muted: #8b93a7;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --tag-bg: #232836;
+      --green: #10b981;
+      --red: #ef4444;
+      --amber: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    header {
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      padding: 16px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    header h1 {
+      margin: 0;
+      font-size: 1.2rem;
+      letter-spacing: 0.3px;
+    }
+    header span { color: var(--accent); }
+    .container {
+      max-width: 1380px;
+      margin: 0 auto;
+      padding: 20px 24px;
+    }
+    .server-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 16px;
+      margin-bottom: 16px;
+    }
+    .pickers-bar {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 12px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 16px;
+      margin-bottom: 16px;
+    }
+    .picker-box {
+      background: #141720;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .picker-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .picker-box label {
+      display: block;
+      font-size: 0.78rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+    .picker-status-badge {
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--tag-bg);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    .picker-status-badge.ok {
+      color: var(--green);
+      background: rgba(16, 185, 129, 0.14);
+      border-color: rgba(16, 185, 129, 0.35);
+    }
+    .picker-status-badge.warn {
+      color: var(--amber);
+      background: rgba(245, 158, 11, 0.14);
+      border-color: rgba(245, 158, 11, 0.35);
+    }
+    .picker-status-badge.err {
+      color: var(--red);
+      background: rgba(239, 68, 68, 0.14);
+      border-color: rgba(239, 68, 68, 0.35);
+    }
+    .picker-box select {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 8px 10px;
+      border-radius: 6px;
+      font-size: 0.9rem;
+    }
+    .picker-substatus {
+      margin-top: 6px;
+      font-size: 0.8rem;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .summary-cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 16px;
+    }
+    .card .label {
+      font-size: 0.8rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .card .val {
+      font-size: 1.45rem;
+      font-weight: 700;
+      margin-top: 2px;
+    }
+    .val.green { color: var(--green); }
+    .val.red { color: var(--red); }
+    .val.amber { color: var(--amber); }
+    .val.blue { color: var(--accent); }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      background: var(--panel);
+      padding: 14px 16px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+    .controls input[type="text"], .controls select {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 9px 12px;
+      border-radius: 6px;
+      font-size: 0.9rem;
+    }
+    .controls input[type="text"] { flex: 1 1 210px; }
+    .controls input[type="text"]:focus, .controls select:focus, .picker-box select:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+    label.toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.88rem;
+      color: var(--text);
+      cursor: pointer;
+      user-select: none;
+      background: var(--tag-bg);
+      padding: 7px 11px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+    }
+    .row-switch {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.8rem;
+      color: var(--muted);
+      cursor: pointer;
+      user-select: none;
+      padding: 4px 8px;
+      border-radius: 5px;
+      background: var(--tag-bg);
+      border: 1px solid var(--border);
+    }
+    .row-switch input { cursor: pointer; margin: 0; }
+    tr.row-off td { opacity: 0.48; }
+    button.btn {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      padding: 9px 14px;
+      border-radius: 6px;
+      font-weight: 600;
+      font-size: 0.88rem;
+      cursor: pointer;
+    }
+    button.btn.sm {
+      padding: 5px 10px;
+      font-size: 0.8rem;
+      border-radius: 5px;
+    }
+    button.btn.secondary {
+      background: var(--tag-bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+    button.btn.green {
+      background: #059669;
+      color: #fff;
+    }
+    button.btn:hover:not(:disabled) { opacity: 0.9; }
+    button.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .queue-panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin-bottom: 14px;
+      display: none;
+    }
+    .queue-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .queue-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 180px;
+      overflow-y: auto;
+    }
+    .queue-item {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      padding: 7px 12px;
+      border-radius: 6px;
+      font-size: 0.84rem;
+    }
+    .meta-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+    .badge {
+      display: inline-block;
+      background: var(--tag-bg);
+      border: 1px solid var(--border);
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-family: monospace;
+      font-size: 0.82rem;
+    }
+    .status-pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+    }
+    .status-found { background: rgba(16, 185, 129, 0.16); color: var(--green); border: 1px solid rgba(16, 185, 129, 0.35); }
+    .status-missing { background: rgba(239, 68, 68, 0.16); color: var(--red); border: 1px solid rgba(239, 68, 68, 0.35); }
+    .status-extra { background: rgba(245, 158, 11, 0.16); color: var(--amber); border: 1px solid rgba(245, 158, 11, 0.35); }
+    .status-queued { background: rgba(59, 130, 246, 0.18); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.4); }
+    .status-unscanned { background: rgba(139, 147, 167, 0.16); color: var(--muted); border: 1px solid var(--border); }
+    .table-wrap {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow-x: auto;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    th, td {
+      padding: 10px 14px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th {
+      background: #141720;
+      color: var(--muted);
+      font-weight: 600;
+      position: sticky;
+      top: 0;
+    }
+    tr:hover td { background: #1e2330; }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      color: #93c5fd;
+      font-size: 0.84rem;
+    }
+    .sub {
+      display: block;
+      color: var(--muted);
+      font-size: 0.8rem;
+      margin-top: 3px;
+    }
+    .action-cell {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    .pagination {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 12px;
+      margin-top: 16px;
+    }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.72);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 1000;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      width: 100%;
+      max-width: 560px;
+      padding: 20px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+    }
+    .modal h2 { margin: 0 0 6px; font-size: 1.1rem; }
+    .modal p { margin: 0 0 14px; color: var(--muted); font-size: 0.86rem; }
+    .field { margin-bottom: 12px; }
+    .field label {
+      display: block;
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+    .field input, .field select {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 9px 11px;
+      border-radius: 6px;
+      font-size: 0.9rem;
+    }
+    .preview-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px 12px;
+      font-size: 0.84rem;
+      margin-bottom: 14px;
+    }
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1><span>myjsemu</span> // Server ROM &amp; <code>.dat</code> Auditor</h1>
+    <div id="datHeaderInfo" style="color: var(--muted); font-size: 0.9rem;">Server Host Mode (.dat)</div>
+  </header>
+
+  <div class="container">
+    <div class="server-bar">
+      <div>
+        <strong>Server Folders:</strong>
+        <span id="serverStatusText" style="color: var(--muted); font-size: 0.88rem; margin-left: 6px;">
+          Checking server for <code>/api/audit-index</code> or <code>./audit-manifest.json</code>...
+        </span>
+      </div>
+      <div style="display:flex; flex-wrap:wrap; gap:8px;">
+        <button class="btn secondary sm" id="reloadServerBtn">Reload Server Index</button>
+        <button class="btn secondary sm" id="localDatPickerBtn">Local .dat File/Folder</button>
+        <button class="btn secondary sm" id="localRomsPickerBtn">Local ROMs Folder</button>
+        <input type="file" id="localDatFileInput" accept=".dat" hidden />
+        <input type="file" id="localDatFolderInput" webkitdirectory directory multiple hidden />
+        <input type="file" id="localRomsFolderInput" webkitdirectory directory multiple hidden />
+      </div>
+    </div>
+
+    <div class="pickers-bar">
+      <div class="picker-box">
+        <div class="picker-top">
+          <label for="datSelect">.dat File (<code>./dat/*.dat</code>)</label>
+          <span class="picker-status-badge" id="datStatusBadge">Checking...</span>
+        </div>
+        <select id="datSelect" disabled>
+          <option value="">-- Waiting for .dat list --</option>
+        </select>
+        <div class="picker-substatus">
+          <span id="datSubStatusLeft">0 .dat files indexed</span>
+          <span id="datSubStatusRight">No .dat loaded</span>
+        </div>
+      </div>
+
+      <div class="picker-box">
+        <div class="picker-top">
+          <label for="systemFolderSelect">ROM System Folder (<code>./roms/&lt;system&gt;</code>)</label>
+          <span class="picker-status-badge" id="romStatusBadge">Checking...</span>
+        </div>
+        <select id="systemFolderSelect" disabled>
+          <option value="">-- Waiting for ROM system folders --</option>
+        </select>
+        <div class="picker-substatus">
+          <span id="romSubStatusLeft">0 system folders indexed</span>
+          <span id="romSubStatusRight">0 matched / 0 missing / 0 unmatched</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="summary-cards" id="summaryCards" style="display:none;">
+      <div class="card">
+        <div class="label">Filtered DAT Set</div>
+        <div class="val" id="statTarget">0</div>
+      </div>
+      <div class="card">
+        <div class="label">Found / Verified</div>
+        <div class="val green" id="statFound">0</div>
+      </div>
+      <div class="card">
+        <div class="label">Missing ROMs</div>
+        <div class="val red" id="statMissing">0</div>
+      </div>
+      <div class="card">
+        <div class="label">Unmatched in Folder</div>
+        <div class="val amber" id="statExtra">0</div>
+      </div>
+      <div class="card">
+        <div class="label">Active (On) in List</div>
+        <div class="val blue" id="statActive">0</div>
+      </div>
+    </div>
+
+    <div class="queue-panel" id="queuePanel">
+      <div class="queue-header">
+        <div>
+          <strong>Rename Queue (<span id="queueCount">0</span>)</strong>
+          <span class="sub" style="display:inline; margin-left:8px;">Export a Windows <code>.bat</code> script or <code>.csv</code> map to rename files on disk.</span>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="btn green sm" id="exportBatBtn">Download rename_roms.bat</button>
+          <button class="btn secondary sm" id="exportRenameCsvBtn">Download rename_map.csv</button>
+          <button class="btn secondary sm" id="clearQueueBtn">Clear Queue</button>
+        </div>
+      </div>
+      <div class="queue-list" id="queueList"></div>
+    </div>
+
+    <div class="controls">
+      <input type="text" id="searchInput" placeholder="Search ROM filename, title, or unmatched file..." disabled />
+      <select id="statusFilter" aria-label="Show filter" disabled>
+        <optgroup label="All">
+          <option value="all|any">Show: All (On &amp; Off)</option>
+          <option value="all|on">Show: All — On</option>
+          <option value="all|off">Show: All — Off</option>
+        </optgroup>
+        <optgroup label="Found">
+          <option value="found|any">Show: Found (On &amp; Off)</option>
+          <option value="found|on">Show: Found — On</option>
+          <option value="found|off">Show: Found — Off</option>
+        </optgroup>
+        <optgroup label="Missing">
+          <option value="missing|any">Show: Missing (On &amp; Off)</option>
+          <option value="missing|on">Show: Missing — On</option>
+          <option value="missing|off">Show: Missing — Off</option>
+        </optgroup>
+        <optgroup label="Unmatched">
+          <option value="extra|any">Show: Unmatched (On &amp; Off)</option>
+          <option value="extra|on">Show: Unmatched — On</option>
+          <option value="extra|off">Show: Unmatched — Off</option>
+        </optgroup>
+        <optgroup label="Combinations">
+          <option value="missing_extra|any">Show: Missing + Unmatched (On &amp; Off)</option>
+          <option value="missing_extra|on">Show: Missing + Unmatched — On</option>
+          <option value="missing_extra|off">Show: Missing + Unmatched — Off</option>
+          <option value="found_extra|any">Show: Found + Unmatched (On &amp; Off)</option>
+          <option value="found_extra|on">Show: Found + Unmatched — On</option>
+          <option value="found_extra|off">Show: Found + Unmatched — Off</option>
+          <option value="found_missing|any">Show: Found + Missing (On &amp; Off)</option>
+          <option value="found_missing|on">Show: Found + Missing — On</option>
+          <option value="found_missing|off">Show: Found + Missing — Off</option>
+        </optgroup>
+      </select>
+      <button class="btn secondary" id="toggleAllOnBtn" disabled>Toggle All On</button>
+      <button class="btn secondary" id="toggleAllOffBtn" disabled>Toggle All Off</button>
+      <button class="btn secondary" id="batchQueueVisibleBtn" disabled>Batch Queue Visible Renames</button>
+      <label class="toggle"><input type="checkbox" id="showUnmatchedToggle" checked /> Show Unmatched</label>
+      <label class="toggle"><input type="checkbox" id="parentsOnly" checked /> Parents Only</label>
+      <label class="toggle"><input type="checkbox" id="usaWorldOnly" /> USA / World Only</label>
+      <label class="toggle"><input type="checkbox" id="hideBios" checked /> Hide BIOS</label>
+      <button class="btn" id="exportMissingBtn" disabled>Export Active CSV</button>
+      <button class="btn secondary" id="exportTxtBtn" disabled>Export Active .TXT</button>
+    </div>
+
+    <div class="meta-bar">
+      <div id="statsText">Select a <code>.dat</code> file and a system folder from <code>roms/</code> to compare.</div>
+      <div>Target Folder: <span class="badge" style="color: var(--green);" id="folderBadge">—</span></div>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th style="width: 13%;">Status</th>
+            <th style="width: 24%;">ROM / Local Filename</th>
+            <th style="width: 30%;">Title / Info</th>
+            <th style="width: 19%;">Match / CRC32</th>
+            <th style="width: 14%;">List Toggle &amp; Action</th>
+          </tr>
+        </thead>
+        <tbody id="tableBody">
+          <tr>
+            <td colspan="5" style="text-align:center; color: var(--muted); padding: 32px;">
+              Loading server index...
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="pagination" id="pagination" style="display:none;">
+      <button class="btn secondary" id="prevPage">Prev</button>
+      <span id="pageInfo" style="color: var(--muted); font-size: 0.9rem;">Page 1</span>
+      <button class="btn secondary" id="nextPage">Next</button>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="renameModalBackdrop">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="renameModalTitle">
+      <h2 id="renameModalTitle">Queue ROM Rename</h2>
+      <p id="renameModalDesc">Choose a source file and target filename to add to your batch rename list.</p>
+
+      <div class="field" id="sourceFileField" style="display:none;">
+        <label for="sourceFileSelect">File in System Folder to Rename</label>
+        <select id="sourceFileSelect"></select>
+      </div>
+
+      <div class="field" id="targetDatField" style="display:none;">
+        <label for="targetDatSearch">Quick-Pick From Loaded .dat (optional filter)</label>
+        <input type="text" id="targetDatSearch" placeholder="Type title or ROM name to pick from .dat..." />
+        <select id="targetDatSelect" style="margin-top:6px;"></select>
+      </div>
+
+      <div class="field">
+        <label for="newFilenameInput">New Target Filename (with extension)</label>
+        <input type="text" id="newFilenameInput" placeholder="e.g. gauntlet2p.zip or Game Title (USA).gba" />
+      </div>
+
+      <div class="preview-box" id="renamePreview">
+        Old Name: <code>—</code><br />
+        New Name: <code>—</code>
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn secondary" id="cancelRenameBtn">Cancel</button>
+        <button class="btn" id="confirmRenameBtn">Add to Rename Queue</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const DAT_BASE_URL = "./dat";
+    const ROMS_BASE_URL = "./roms";
+    const MAX_HASH_BYTES = 64 * 1024 * 1024;
+
+    const CRC_TABLE = (() => {
+      const table = new Uint32Array(256);
+      for (let i = 0; i < 256; i++) {
+        let c = i;
+        for (let k = 0; k < 8; k++) {
+          c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+        }
+        table[i] = c >>> 0;
+      }
+      return table;
+    })();
+
+    function computeCrc32(buffer) {
+      const bytes = new Uint8Array(buffer);
+      let crc = 0xFFFFFFFF;
+      for (let i = 0; i < bytes.length; i++) {
+        crc = (crc >>> 8) ^ CRC_TABLE[(crc ^ bytes[i]) & 0xFF];
+      }
+      return ((crc ^ 0xFFFFFFFF) >>> 0).toString(16).padStart(8, "0").toLowerCase();
+    }
+
+    const SYSTEM_MAP = [
+      { match: /nintendo entertainment system|famicom(?! disk)/i, folder: "nes", ext: ".nes" },
+      { match: /super nintendo|super famicom/i, folder: "snes", ext: ".sfc" },
+      { match: /game boy advance/i, folder: "gba", ext: ".gba" },
+      { match: /game boy color/i, folder: "gbc", ext: ".gbc" },
+      { match: /game boy(?! advance| color)/i, folder: "gb", ext: ".gb" },
+      { match: /nintendo 64/i, folder: "n64", ext: ".n64" },
+      { match: /nintendo ds/i, folder: "nds", ext: ".nds" },
+      { match: /mega drive|genesis/i, folder: "segaMD", ext: ".md" },
+      { match: /master system/i, folder: "segaMS", ext: ".sms" },
+      { match: /game gear/i, folder: "segaGG", ext: ".gg" },
+      { match: /sega cd|mega-cd/i, folder: "segaCD", ext: ".chd" },
+      { match: /32x/i, folder: "sega32x", ext: ".32x" },
+      { match: /playstation(?! 2| 3| portable)/i, folder: "psx", ext: ".chd" },
+      { match: /playstation portable|psp/i, folder: "psp", ext: ".iso" },
+      { match: /mame|finalburn|fbneo|arcade/i, folder: "arcade", ext: ".zip" },
+      { match: /neo geo/i, folder: "neogeo", ext: ".zip" },
+      { match: /pc engine|turbografx/i, folder: "pce", ext: ".pce" },
+      { match: /atari 2600/i, folder: "atari2600", ext: ".a26" },
+      { match: /atari 7800/i, folder: "atari7800", ext: ".a78" }
+    ];
+
+    let datSources = [];
+    let activeDatSource = null;
+    let parsedDatEntries = [];
+    let romsBySystem = new Map();
+    let activeSystemKey = "";
+    let folderScanned = false;
+    let scannedFiles = [];
+    let unmatchedFiles = [];
+    let allItems = [];
+    let filteredItems = [];
+    let renameQueue = [];
+    let detectedFolder = "roms";
+    let detectedExt = ".zip";
+    let currentPage = 1;
+    let activeRenameContext = null;
+    let lastBatchNote = "";
+    const PAGE_SIZE = 100;
+
+    const serverStatusText = document.getElementById("serverStatusText");
+    const reloadServerBtn = document.getElementById("reloadServerBtn");
+    const localDatPickerBtn = document.getElementById("localDatPickerBtn");
+    const localRomsPickerBtn = document.getElementById("localRomsPickerBtn");
+    const localDatFileInput = document.getElementById("localDatFileInput");
+    const localDatFolderInput = document.getElementById("localDatFolderInput");
+    const localRomsFolderInput = document.getElementById("localRomsFolderInput");
+
+    const datSelect = document.getElementById("datSelect");
+    const systemFolderSelect = document.getElementById("systemFolderSelect");
+    const datStatusBadge = document.getElementById("datStatusBadge");
+    const romStatusBadge = document.getElementById("romStatusBadge");
+    const datSubStatusLeft = document.getElementById("datSubStatusLeft");
+    const datSubStatusRight = document.getElementById("datSubStatusRight");
+    const romSubStatusLeft = document.getElementById("romSubStatusLeft");
+    const romSubStatusRight = document.getElementById("romSubStatusRight");
+
+    const searchInput = document.getElementById("searchInput");
+    const statusFilter = document.getElementById("statusFilter");
+    const toggleAllOnBtn = document.getElementById("toggleAllOnBtn");
+    const toggleAllOffBtn = document.getElementById("toggleAllOffBtn");
+    const batchQueueVisibleBtn = document.getElementById("batchQueueVisibleBtn");
+    const showUnmatchedToggle = document.getElementById("showUnmatchedToggle");
+    const parentsOnly = document.getElementById("parentsOnly");
+    const usaWorldOnly = document.getElementById("usaWorldOnly");
+    const hideBios = document.getElementById("hideBios");
+    const exportMissingBtn = document.getElementById("exportMissingBtn");
+    const exportTxtBtn = document.getElementById("exportTxtBtn");
+    const queuePanel = document.getElementById("queuePanel");
+    const queueList = document.getElementById("queueList");
+    const queueCount = document.getElementById("queueCount");
+    const exportBatBtn = document.getElementById("exportBatBtn");
+    const exportRenameCsvBtn = document.getElementById("exportRenameCsvBtn");
+    const clearQueueBtn = document.getElementById("clearQueueBtn");
+    const summaryCards = document.getElementById("summaryCards");
+    const statTarget = document.getElementById("statTarget");
+    const statFound = document.getElementById("statFound");
+    const statMissing = document.getElementById("statMissing");
+    const statExtra = document.getElementById("statExtra");
+    const statActive = document.getElementById("statActive");
+    const tableBody = document.getElementById("tableBody");
+    const statsText = document.getElementById("statsText");
+    const folderBadge = document.getElementById("folderBadge");
+    const datHeaderInfo = document.getElementById("datHeaderInfo");
+    const pagination = document.getElementById("pagination");
+    const pageInfo = document.getElementById("pageInfo");
+    const prevPageBtn = document.getElementById("prevPage");
+    const nextPageBtn = document.getElementById("nextPage");
+    const renameModalBackdrop = document.getElementById("renameModalBackdrop");
+    const renameModalTitle = document.getElementById("renameModalTitle");
+    const renameModalDesc = document.getElementById("renameModalDesc");
+    const sourceFileField = document.getElementById("sourceFileField");
+    const sourceFileSelect = document.getElementById("sourceFileSelect");
+    const targetDatField = document.getElementById("targetDatField");
+    const targetDatSearch = document.getElementById("targetDatSearch");
+    const targetDatSelect = document.getElementById("targetDatSelect");
+    const newFilenameInput = document.getElementById("newFilenameInput");
+    const renamePreview = document.getElementById("renamePreview");
+    const cancelRenameBtn = document.getElementById("cancelRenameBtn");
+    const confirmRenameBtn = document.getElementById("confirmRenameBtn");
+
+    function isDatFilename(fname) {
+      return /\.dat$/i.test(String(fname || "").trim());
+    }
+
+    function setBadge(el, text, tone = "") {
+      el.textContent = text;
+      el.className = "picker-status-badge" + (tone ? ` ${tone}` : "");
+    }
+
+    function updateDropdownStatuses() {
+      datSubStatusLeft.textContent = `${datSources.length} .dat file(s) available`;
+      if (!datSources.length) {
+        setBadge(datStatusBadge, "Empty", "warn");
+        datSubStatusRight.textContent = "No .dat found";
+      } else if (!activeDatSource) {
+        setBadge(datStatusBadge, "Ready", "");
+        datSubStatusRight.textContent = "Select a .dat file";
+      } else {
+        setBadge(datStatusBadge, `${parsedDatEntries.length.toLocaleString()} entries`, "ok");
+        datSubStatusRight.textContent = `Active: ${activeDatSource.filename} (-> /${detectedFolder})`;
+      }
+
+      const sysCount = romsBySystem.size;
+      const totalRoms = Array.from(romsBySystem.values()).reduce((acc, arr) => acc + arr.length, 0);
+      romSubStatusLeft.textContent = `${sysCount} folder(s) • ${totalRoms.toLocaleString()} ROM(s)`;
+
+      if (!sysCount) {
+        setBadge(romStatusBadge, "Empty", "warn");
+        romSubStatusRight.textContent = "No ROM folders found";
+      } else if (!folderScanned) {
+        setBadge(romStatusBadge, "Unscanned", "");
+        romSubStatusRight.textContent = "Select a system folder";
+      } else {
+        const foundCount = allItems.filter((i) => i.kind === "dat" && i.status === "found").length;
+        const missingCount = allItems.filter((i) => i.kind === "dat" && i.status === "missing").length;
+        const extraCount = unmatchedFiles.length;
+        const tone = missingCount === 0 && parsedDatEntries.length > 0 ? "ok" : (foundCount > 0 ? "warn" : "");
+        const folderLabel = activeSystemKey === "__ALL__" ? "roms/*" : `roms/${activeSystemKey}`;
+        setBadge(romStatusBadge, `${scannedFiles.length.toLocaleString()} files`, tone);
+        romSubStatusRight.textContent = `${folderLabel}: ${foundCount} found • ${missingCount} missing • ${extraCount} unmatched`;
+      }
+    }
+
+    function detectSystemInfo(nameText) {
+      for (const entry of SYSTEM_MAP) {
+        if (entry.match.test(nameText)) return { folder: entry.folder, ext: entry.ext };
+      }
+      return { folder: "custom", ext: ".zip" };
+    }
+
+    function stripExt(filename) {
+      const idx = filename.lastIndexOf(".");
+      return idx > 0 ? filename.slice(0, idx) : filename;
+    }
+
+    function getExt(filename) {
+      const idx = filename.lastIndexOf(".");
+      return idx > 0 ? filename.slice(idx).toLowerCase() : "";
+    }
+
+    function formatExpectedFilename(romName) {
+      return getExt(romName) ? romName : `${romName}${detectedExt}`;
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    async function fetchServerIndex() {
+      serverStatusText.textContent = "Fetching server .dat & ROMs index...";
+      setBadge(datStatusBadge, "Loading...", "");
+      setBadge(romStatusBadge, "Loading...", "");
+
+      const endpoints = ["/api/audit-index", "./audit-manifest.json"];
+      let indexData = null;
+      let usedEndpoint = "";
+
+      for (const ep of endpoints) {
+        try {
+          const resp = await fetch(ep, { cache: "no-store" });
+          if (resp.ok) {
+            indexData = await resp.json();
+            usedEndpoint = ep;
+            break;
+          }
+        } catch (_) {}
+      }
+
+      if (!indexData) {
+        serverStatusText.textContent = "No /api/audit-index or audit-manifest.json found on server — use Local pickers or add the server manifest.";
+        setBadge(datStatusBadge, "Offline", "err");
+        setBadge(romStatusBadge, "Offline", "err");
+        datSubStatusRight.textContent = "Manifest not found";
+        romSubStatusRight.textContent = "Manifest not found";
+        tableBody.innerHTML = `<tr><td colspan="5" style="text-align:center; color: var(--muted); padding: 28px;">Expose <code>/api/audit-index</code> or generate <code>./audit-manifest.json</code> on your server, or use the Local buttons above.</td></tr>`;
+        return;
+      }
+
+      const dats = (Array.isArray(indexData.dats) ? indexData.dats : []).filter(isDatFilename);
+      const systems = indexData.systems && typeof indexData.systems === "object" ? indexData.systems : {};
+
+      datSources = dats.map((fname) => ({
+        label: fname,
+        filename: fname,
+        url: `${DAT_BASE_URL}/${encodeURIComponent(fname)}`,
+        fileObj: null
+      }));
+
+      romsBySystem = new Map();
+      let totalRomCount = 0;
+      for (const [sysName, fileList] of Object.entries(systems)) {
+        const list = (Array.isArray(fileList) ? fileList : []).map((item) => {
+          const fname = typeof item === "string" ? item : item.name;
+          const size = typeof item === "object" && typeof item.size === "number" ? item.size : 0;
+          return {
+            name: fname,
+            baseNameLower: stripExt(fname).toLowerCase(),
+            ext: getExt(fname).replace(/^\./, ""),
+            crc: "",
+            size,
+            matched: false,
+            url: `${ROMS_BASE_URL}/${encodeURIComponent(sysName)}/${encodeURIComponent(fname)}`,
+            fileObj: null
+          };
+        });
+        romsBySystem.set(sysName, list);
+        totalRomCount += list.length;
+      }
+
+      serverStatusText.textContent = `Connected (${usedEndpoint}): ${datSources.length} .dat file(s), ${romsBySystem.size} system folder(s), ${totalRomCount.toLocaleString()} ROM(s)`;
+
+      populateDatDropdown();
+      populateSystemDropdown();
+      updateDropdownStatuses();
+
+      if (datSources.length) {
+        datSelect.value = "0";
+        await loadDatSource(datSources[0]);
+      }
+      if (romsBySystem.size) {
+        const firstSys = Array.from(romsBySystem.keys()).sort((a, b) => a.localeCompare(b))[0];
+        systemFolderSelect.value = firstSys;
+        await activateSystemFolder(firstSys);
+        autoSelectMatchingSystemFolder();
+      }
+    }
+
+    function populateDatDropdown() {
+      datSelect.disabled = datSources.length === 0;
+      datSelect.innerHTML = datSources.length
+        ? datSources.map((d, idx) => `<option value="${idx}">${escapeHtml(d.label)}</option>`).join("")
+        : `<option value="">-- No .dat files found in ./dat --</option>`;
+    }
+
+    function populateSystemDropdown() {
+      const keys = Array.from(romsBySystem.keys()).sort((a, b) => a.localeCompare(b));
+      systemFolderSelect.disabled = keys.length === 0;
+      systemFolderSelect.innerHTML = keys.length
+        ? `<option value="__ALL__">All System Folders (${keys.length} systems)</option>` +
+          keys.map((k) => `<option value="${escapeHtml(k)}">roms/${escapeHtml(k)} (${romsBySystem.get(k).length} ROMs)</option>`).join("")
+        : `<option value="">-- No system folders found in ./roms --</option>`;
+    }
+
+    function parseClrMameProText(text) {
+      const rows = [];
+      const blockRegex = /\b(?:game|machine)\s*\(([\s\S]*?)\n\)/gi;
+      let match;
+      while ((match = blockRegex.exec(text)) !== null) {
+        const body = match[1];
+        const nameMatch = body.match(/\bname\s+(?:"([^"]+)"|(\S+))/i);
+        const descMatch = body.match(/\bdescription\s+(?:"([^"]+)"|(\S+))/i);
+        const cloneMatch = body.match(/\bcloneof\s+(?:"([^"]+)"|(\S+))/i);
+        const romName = (nameMatch && (nameMatch[1] || nameMatch[2])) || "";
+        const title = (descMatch && (descMatch[1] || descMatch[2])) || romName;
+        const cloneOf = (cloneMatch && (cloneMatch[1] || cloneMatch[2])) || "";
+        const romFiles = Array.from(body.matchAll(/\brom\s*\([^)]*\bname\s+(?:"([^"]+)"|(\S+))/gi))
+          .map((m) => m[1] || m[2])
+          .filter(Boolean);
+        const crcs = Array.from(body.matchAll(/\bcrc\s+([0-9a-fA-F]{8})\b/g))
+          .map((m) => m[1].toLowerCase());
+
+        if (romName || title) {
+          rows.push({ romName, title, cloneOf, isBios: /\bisbios\s+yes\b/i.test(body), romFiles, crcs });
+        }
+      }
+      return rows;
+    }
+
+    async function readDatContent(source) {
+      if (source.fileObj) return await source.fileObj.text();
+      const resp = await fetch(source.url, { cache: "no-store" });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status} loading ${source.url}`);
+      return await resp.text();
+    }
+
+    async function loadDatSource(source) {
+      if (!source) return;
+      activeDatSource = source;
+      setBadge(datStatusBadge, "Parsing...", "");
+      statsText.textContent = `Loading .dat: ${source.filename}...`;
+      try {
+        const raw = await readDatContent(source);
+        const rawText = String(raw || "").replace(/^\uFEFF/, "");
+        const parser = new DOMParser();
+        const xml = parser.parseFromString(rawText, "text/xml");
+        const hasXmlError = Boolean(xml.querySelector("parsererror"));
+
+        let headerName = source.filename;
+
+        if (!hasXmlError && xml.querySelectorAll("game, machine").length > 0) {
+          headerName = xml.querySelector("header > name")?.textContent?.trim() || source.filename;
+          const nodes = xml.querySelectorAll("game, machine");
+          parsedDatEntries = Array.from(nodes).map((node) => {
+            const romName = node.getAttribute("name") || "";
+            const title = node.querySelector("description")?.textContent?.trim() || romName;
+            const cloneOf = node.getAttribute("cloneof") || "";
+            const isBios = node.getAttribute("isbios") === "yes" || node.getAttribute("isdevice") === "yes";
+            const romEls = Array.from(node.querySelectorAll("rom"));
+            const romFiles = romEls.map((r) => r.getAttribute("name")).filter(Boolean);
+            const crcs = romEls
+              .map((r) => (r.getAttribute("crc") || "").toLowerCase())
+              .filter(Boolean);
+
+            return { romName, title, cloneOf, isBios, romFiles, crcs };
+          });
+        } else {
+          const cmpHeader = rawText.match(/clrmamepro\s*\([\s\S]*?\bname\s+(?:"([^"]+)"|(\S+))/i);
+          if (cmpHeader) headerName = cmpHeader[1] || cmpHeader[2] || source.filename;
+          parsedDatEntries = parseClrMameProText(rawText);
+          if (!parsedDatEntries.length) {
+            throw new Error(".dat file is neither valid DAT/Machine XML nor clrmamepro format.");
+          }
+        }
+
+        datHeaderInfo.textContent = `${headerName} (${parsedDatEntries.length.toLocaleString()})`;
+        const sysInfo = detectSystemInfo(headerName + " " + source.filename);
+        detectedFolder = sysInfo.folder;
+        detectedExt = sysInfo.ext;
+
+        autoSelectMatchingSystemFolder();
+        rebuildCombinedList();
+      } catch (err) {
+        setBadge(datStatusBadge, "Error", "err");
+        datSubStatusRight.textContent = err.message;
+        statsText.textContent = `.dat Error: ${err.message}`;
+      }
+    }
+
+    function autoSelectMatchingSystemFolder() {
+      if (!romsBySystem.size) return;
+      const folders = Array.from(romsBySystem.keys());
+      const candidates = [
+        detectedFolder,
+        detectedFolder === "segaMD" ? "megadrive" : "",
+        detectedFolder === "segaMD" ? "genesis" : "",
+        detectedFolder === "segaMD" ? "md" : "",
+        detectedFolder === "segaMS" ? "mastersystem" : "",
+        detectedFolder === "segaMS" ? "sms" : "",
+        detectedFolder === "segaGG" ? "gamegear" : "",
+        detectedFolder === "segaGG" ? "gg" : "",
+        detectedFolder === "arcade" ? "mame" : "",
+        detectedFolder === "arcade" ? "fbneo" : "",
+        detectedFolder === "psx" ? "ps" : ""
+      ].filter(Boolean).map((s) => s.toLowerCase());
+
+      const matched = folders.find((f) => candidates.includes(f.toLowerCase()));
+      if (matched && systemFolderSelect.value !== matched) {
+        systemFolderSelect.value = matched;
+        activateSystemFolder(matched);
+      }
+    }
+
+    async function ensureCrcComputed(entry) {
+      if (entry.crc) return entry.crc;
+      if (entry.size > 0 && entry.size <= MAX_HASH_BYTES && !["zip", "7z", "chd"].includes(entry.ext)) {
+        try {
+          if (entry.fileObj) {
+            entry.crc = computeCrc32(await entry.fileObj.arrayBuffer());
+          } else if (entry.url) {
+            const resp = await fetch(entry.url);
+            if (resp.ok) entry.crc = computeCrc32(await resp.arrayBuffer());
+          }
+        } catch (_) {}
+      }
+      return entry.crc;
+    }
+
+    async function activateSystemFolder(selectedValue) {
+      if (!romsBySystem.size) return;
+      activeSystemKey = selectedValue;
+      setBadge(romStatusBadge, "Scanning...", "");
+
+      if (selectedValue === "__ALL__") {
+        scannedFiles = Array.from(romsBySystem.values()).flat();
+        folderBadge.textContent = "/roms/*";
+      } else {
+        scannedFiles = romsBySystem.get(selectedValue) || [];
+        folderBadge.textContent = `/roms/${selectedValue}`;
+      }
+
+      const datHasCrcs = parsedDatEntries.some((d) => d.crcs.length > 0);
+      if (datHasCrcs && scannedFiles.length <= 500) {
+        for (const f of scannedFiles) {
+          await ensureCrcComputed(f);
+        }
+      }
+
+      folderScanned = true;
+      rebuildCombinedList();
+    }
+
+    datSelect.addEventListener("change", () => loadDatSource(datSources[Number(datSelect.value)]));
+    systemFolderSelect.addEventListener("change", () => activateSystemFolder(systemFolderSelect.value));
+    reloadServerBtn.addEventListener("click", fetchServerIndex);
+
+    localDatPickerBtn.addEventListener("click", () => localDatFileInput.click());
+    localRomsPickerBtn.addEventListener("click", () => localRomsFolderInput.click());
+
+    localDatFileInput.addEventListener("change", async (e) => {
+      const files = Array.from(e.target.files || []).filter((f) => isDatFilename(f.name));
+      if (!files.length) return;
+      const f = files[0];
+      const src = { label: `[Local] ${f.name}`, filename: f.name, url: "", fileObj: f };
+      datSources.unshift(src);
+      populateDatDropdown();
+      datSelect.value = "0";
+      await loadDatSource(src);
+    });
+
+    localDatFolderInput.addEventListener("change", async (e) => {
+      const files = Array.from(e.target.files || []).filter((f) => isDatFilename(f.name));
+      if (!files.length) return;
+      datSources = files.sort((a, b) => a.name.localeCompare(b.name)).map((f) => ({
+        label: `[Local] ${f.name}`,
+        filename: f.name,
+        url: "",
+        fileObj: f
+      }));
+      populateDatDropdown();
+      datSelect.value = "0";
+      await loadDatSource(datSources[0]);
+    });
+
+    localRomsFolderInput.addEventListener("change", async (e) => {
+      const files = Array.from(e.target.files || []).filter((f) => !f.name.startsWith("."));
+      if (!files.length) return;
+      romsBySystem = new Map();
+      for (const f of files) {
+        const rel = f.webkitRelativePath || f.name;
+        const segs = rel.split("/").filter(Boolean);
+        const sysFolder = segs.length >= 3 ? segs[1] : (segs.length === 2 ? segs[0] : "_root");
+        const entry = {
+          name: f.name,
+          baseNameLower: stripExt(f.name).toLowerCase(),
+          ext: getExt(f.name).replace(/^\./, ""),
+          crc: "",
+          size: f.size,
+          matched: false,
+          url: "",
+          fileObj: f
+        };
+        if (!romsBySystem.has(sysFolder)) romsBySystem.set(sysFolder, []);
+        romsBySystem.get(sysFolder).push(entry);
+      }
+      populateSystemDropdown();
+      const firstSys = Array.from(romsBySystem.keys()).sort((a, b) => a.localeCompare(b))[0];
+      systemFolderSelect.value = firstSys;
+      await activateSystemFolder(firstSys);
+      autoSelectMatchingSystemFolder();
+    });
+
+    function rebuildCombinedList() {
+      const prevEnabledByKey = new Map(allItems.map((it) => [it.uid, it.enabled]));
+      const crcMap = new Map();
+      const nameMap = new Map();
+
+      for (const f of scannedFiles) {
+        f.matched = false;
+        if (f.crc) {
+          if (!crcMap.has(f.crc)) crcMap.set(f.crc, []);
+          crcMap.get(f.crc).push(f);
+        }
+        if (!nameMap.has(f.baseNameLower)) nameMap.set(f.baseNameLower, []);
+        nameMap.get(f.baseNameLower).push(f);
+      }
+
+      const items = [];
+
+      for (const d of parsedDatEntries) {
+        const baseNameLower = stripExt(d.romName).toLowerCase();
+        let status = "unscanned";
+        let detail = d.crcs[0] ? `CRC32: ${d.crcs[0].toUpperCase()}` : d.romFiles.slice(0, 2).join(", ");
+
+        if (folderScanned) {
+          let matchedFile = null;
+          let matchMethod = "";
+
+          for (const crc of d.crcs) {
+            if (crcMap.has(crc)) {
+              matchedFile = crcMap.get(crc)[0];
+              matchMethod = `CRC32 (${crc.toUpperCase()})`;
+              break;
+            }
+          }
+
+          if (!matchedFile && nameMap.has(baseNameLower)) {
+            matchedFile = nameMap.get(baseNameLower)[0];
+            matchMethod = "Filename Match";
+          }
+
+          if (matchedFile) {
+            matchedFile.matched = true;
+            status = "found";
+            detail = `${matchedFile.name} — ${matchMethod}`;
+          } else {
+            status = "missing";
+            detail = d.crcs[0] ? `Expected CRC: ${d.crcs[0].toUpperCase()}` : "Not in folder";
+          }
+        }
+
+        const uid = `dat::${d.romName}::${d.title}`;
+        const subInfo = d.isBios ? "BIOS / Device" : d.cloneOf ? `Clone of ${d.cloneOf}` : "Parent";
+        const defaultEnabled = status === "missing";
+
+        items.push({
+          uid,
+          kind: "dat",
+          status,
+          name: d.romName,
+          title: d.title,
+          subInfo,
+          detail,
+          cloneOf: d.cloneOf,
+          isBios: d.isBios,
+          crcs: d.crcs,
+          rawItem: d,
+          enabled: prevEnabledByKey.has(uid) ? prevEnabledByKey.get(uid) : defaultEnabled,
+          searchBlob: `${d.romName} ${d.title} ${subInfo} ${detail}`.toLowerCase()
+        });
+      }
+
+      unmatchedFiles = scannedFiles.filter((f) => !f.matched);
+      for (const f of unmatchedFiles) {
+        const uid = `extra::${f.name}::${f.size}`;
+        const detail = f.crc ? `CRC32: ${f.crc.toUpperCase()}` : `${(f.size / 1024).toFixed(1)} KB`;
+        const subInfo = `Unmatched File (${(f.size / 1024).toFixed(1)} KB)`;
+
+        items.push({
+          uid,
+          kind: "extra",
+          status: "extra",
+          name: f.name,
+          title: stripExt(f.name),
+          subInfo,
+          detail,
+          cloneOf: "",
+          isBios: false,
+          crcs: f.crc ? [f.crc] : [],
+          rawItem: f,
+          enabled: prevEnabledByKey.has(uid) ? prevEnabledByKey.get(uid) : true,
+          searchBlob: `${f.name} ${subInfo} ${detail}`.toLowerCase()
+        });
+      }
+
+      allItems = items;
+      const hasAnyData = allItems.length > 0;
+      searchInput.disabled = !hasAnyData;
+      statusFilter.disabled = !hasAnyData;
+      exportMissingBtn.disabled = !hasAnyData;
+      exportTxtBtn.disabled = !hasAnyData;
+
+      updateDropdownStatuses();
+      applyFilters();
+    }
+
+    function getQueuedForOldName(oldName) {
+      return renameQueue.find((q) => q.oldName.toLowerCase() === oldName.toLowerCase());
+    }
+
+    function getQueuedForNewName(newName) {
+      return renameQueue.find((q) => q.newName.toLowerCase() === newName.toLowerCase());
+    }
+
+    function matchesStatusCombo(item, statusCombo) {
+      switch (statusCombo) {
+        case "all":
+          return true;
+        case "found":
+          return item.status === "found";
+        case "missing":
+          return item.status === "missing";
+        case "extra":
+          return item.kind === "extra";
+        case "missing_extra":
+          return item.status === "missing" || item.kind === "extra";
+        case "found_extra":
+          return item.status === "found" || item.kind === "extra";
+        case "found_missing":
+          return item.status === "found" || item.status === "missing";
+        default:
+          return true;
+      }
+    }
+
+    function applyFilters() {
+      const q = searchInput.value.trim().toLowerCase();
+      const onlyParents = parentsOnly.checked;
+      const onlyUsaWorld = usaWorldOnly.checked;
+      const noBios = hideBios.checked;
+      const [statusCombo, toggleCombo] = statusFilter.value.split("|");
+      const comboIncludesExtra = ["extra", "missing_extra", "found_extra"].includes(statusCombo);
+      const showExtra = showUnmatchedToggle.checked || comboIncludesExtra;
+
+      const datSubset = allItems.filter((it) => {
+        if (it.kind !== "dat") return false;
+        if (noBios && it.isBios) return false;
+        if (onlyParents && it.cloneOf) return false;
+        if (onlyUsaWorld && !/\((usa|world)\b/i.test(it.title) && !/\((usa|world)\b/i.test(it.name)) {
+          return false;
+        }
+        return true;
+      });
+
+      const extraSubset = allItems.filter((it) => it.kind === "extra" && showExtra);
+      const activeCount = allItems.filter((it) => it.enabled && (it.kind === "extra" ? showExtra : datSubset.includes(it))).length;
+
+      if (allItems.length > 0) {
+        summaryCards.style.display = "grid";
+        statTarget.textContent = datSubset.length.toLocaleString();
+        statFound.textContent = datSubset.filter((r) => r.status === "found").length.toLocaleString();
+        statMissing.textContent = datSubset.filter((r) => r.status === "missing").length.toLocaleString();
+        statExtra.textContent = unmatchedFiles.length.toLocaleString();
+        statActive.textContent = activeCount.toLocaleString();
+      } else {
+        summaryCards.style.display = "none";
+      }
+
+      const pool = [...datSubset, ...extraSubset];
+      filteredItems = pool.filter((it) => {
+        if (!matchesStatusCombo(it, statusCombo)) return false;
+        if (toggleCombo === "on" && !it.enabled) return false;
+        if (toggleCombo === "off" && it.enabled) return false;
+        if (q && !it.searchBlob.includes(q)) return false;
+        return true;
+      });
+
+      const hasFiltered = filteredItems.length > 0;
+      const hasRenameCandidates = filteredItems.some((it) => it.kind === "extra" || it.status === "missing");
+      toggleAllOnBtn.disabled = !hasFiltered;
+      toggleAllOffBtn.disabled = !hasFiltered;
+      batchQueueVisibleBtn.disabled = !hasRenameCandidates;
+
+      currentPage = 1;
+      renderTable();
+      renderQueue();
+    }
+
+    function setFilteredEnabled(state) {
+      if (!filteredItems.length) return;
+      for (const item of filteredItems) {
+        item.enabled = state;
+      }
+      applyFilters();
+    }
+
+    function batchQueueVisibleRenames() {
+      if (!filteredItems.length) return;
+
+      const usedOldLower = new Set(renameQueue.map((q) => q.oldName.toLowerCase()));
+      const usedNewLower = new Set(renameQueue.map((q) => q.newName.toLowerCase()));
+
+      const candidatePool = (unmatchedFiles.length ? unmatchedFiles : scannedFiles)
+        .map((f) => f.name)
+        .filter((name) => !usedOldLower.has(name.toLowerCase()));
+
+      const visibleExtraItems = filteredItems.filter((it) => it.kind === "extra");
+      const visibleMissingItems = filteredItems.filter((it) => it.kind === "dat" && it.status === "missing");
+
+      const availableMissingTargets = visibleMissingItems
+        .map((it) => ({
+          title: it.title,
+          targetName: formatExpectedFilename(it.name)
+        }))
+        .filter((t) => !usedNewLower.has(t.targetName.toLowerCase()));
+
+      let addedCount = 0;
+
+      // 1. Queue visible unmatched files -> pair with available missing .dat targets first
+      for (const extraItem of visibleExtraItems) {
+        const oldName = extraItem.name;
+        if (usedOldLower.has(oldName.toLowerCase())) continue;
+
+        let newName = "";
+        let reason = `Batch unmatched file -> ${oldName}`;
+
+        if (availableMissingTargets.length) {
+          const picked = availableMissingTargets.shift();
+          newName = picked.targetName;
+          reason = `Batch match -> ${picked.title}`;
+        } else {
+          const origExt = getExt(oldName) || detectedExt;
+          newName = `${stripExt(oldName)}.${origExt.replace(/^\./, "")}`;
+        }
+
+        if (!newName || usedNewLower.has(newName.toLowerCase())) continue;
+
+        renameQueue.push({ id: Date.now() + addedCount, oldName, newName, reason });
+        usedOldLower.add(oldName.toLowerCase());
+        usedNewLower.add(newName.toLowerCase());
+        const poolIdx = candidatePool.findIndex((n) => n.toLowerCase() === oldName.toLowerCase());
+        if (poolIdx >= 0) candidatePool.splice(poolIdx, 1);
+        addedCount++;
+      }
+
+      // 2. Queue visible missing .dat rows -> pair with remaining unmatched/scanned files
+      for (const missingItem of visibleMissingItems) {
+        const newName = formatExpectedFilename(missingItem.name);
+        if (usedNewLower.has(newName.toLowerCase())) continue;
+        if (!candidatePool.length) break;
+
+        const oldName = candidatePool.shift();
+        if (!oldName || usedOldLower.has(oldName.toLowerCase())) continue;
+
+        renameQueue.push({
+          id: Date.now() + addedCount,
+          oldName,
+          newName,
+          reason: `Batch missing ROM -> ${missingItem.title}`
+        });
+        usedOldLower.add(oldName.toLowerCase());
+        usedNewLower.add(newName.toLowerCase());
+        addedCount++;
+      }
+
+      lastBatchNote = addedCount > 0
+        ? ` — Added ${addedCount} rename(s) to queue`
+        : " — No new unique rename pairs available for visible rows";
+
+      renderTable();
+      renderQueue();
+    }
+
+    toggleAllOnBtn.addEventListener("click", () => setFilteredEnabled(true));
+    toggleAllOffBtn.addEventListener("click", () => setFilteredEnabled(false));
+    batchQueueVisibleBtn.addEventListener("click", batchQueueVisibleRenames);
+
+    function renderQueue() {
+      queueCount.textContent = renameQueue.length;
+      if (!renameQueue.length) {
+        queuePanel.style.display = "none";
+        return;
+      }
+      queuePanel.style.display = "block";
+      queueList.innerHTML = renameQueue.map((item, idx) => `
+        <div class="queue-item">
+          <div>
+            <code>${escapeHtml(item.oldName)}</code>
+            <span style="color:var(--muted);"> &rarr; </span>
+            <code style="color:#6ee7b7;">${escapeHtml(item.newName)}</code>
+            <span class="sub" style="display:inline; margin-left:8px;">(${escapeHtml(item.reason)})</span>
+          </div>
+          <button class="btn secondary sm" data-remove-queue="${idx}">Remove</button>
+        </div>
+      `).join("");
+
+      queueList.querySelectorAll("[data-remove-queue]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          renameQueue.splice(Number(btn.getAttribute("data-remove-queue")), 1);
+          renderTable();
+          renderQueue();
+        });
+      });
+    }
+
+    function renderTable() {
+      const total = filteredItems.length;
+      const activeInFiltered = filteredItems.filter((it) => it.enabled).length;
+      statsText.textContent = `Showing ${total.toLocaleString()} items (${activeInFiltered.toLocaleString()} toggled On)${lastBatchNote}`;
+
+      if (total === 0) {
+        tableBody.innerHTML = `<tr><td colspan="5" style="text-align:center; color: var(--muted); padding: 28px;">No matching entries for current filter.</td></tr>`;
+        pagination.style.display = "none";
+        return;
+      }
+
+      const totalPages = Math.ceil(total / PAGE_SIZE);
+      if (currentPage > totalPages) currentPage = totalPages;
+      const start = (currentPage - 1) * PAGE_SIZE;
+      const slice = filteredItems.slice(start, start + PAGE_SIZE);
+
+      tableBody.innerHTML = slice.map((it, idx) => {
+        const globalIdx = start + idx;
+        const expectedFile = formatExpectedFilename(it.name);
+        const queued = it.kind === "extra"
+          ? getQueuedForOldName(it.name)
+          : getQueuedForNewName(expectedFile);
+
+        let pill = `<span class="status-pill status-unscanned">DAT Entry</span>`;
+        if (queued) pill = `<span class="status-pill status-queued">Queued</span>`;
+        else if (it.kind === "extra") pill = `<span class="status-pill status-extra">Unmatched</span>`;
+        else if (it.status === "found") pill = `<span class="status-pill status-found">Found</span>`;
+        else if (it.status === "missing") pill = `<span class="status-pill status-missing">Missing</span>`;
+
+        const detailText = queued
+          ? (it.kind === "extra" ? `&rarr; ${escapeHtml(queued.newName)}` : `From <code>${escapeHtml(queued.oldName)}</code>`)
+          : escapeHtml(it.detail);
+
+        const renameBtn = (it.kind === "extra" || it.status === "missing" || queued)
+          ? `<button class="btn secondary sm" data-rename-idx="${globalIdx}">Rename</button>`
+          : "";
+
+        return `
+          <tr class="${it.enabled ? "" : "row-off"}">
+            <td>${pill}</td>
+            <td><code>${escapeHtml(it.name)}</code><span class="sub">${escapeHtml(it.subInfo)}</span></td>
+            <td>${escapeHtml(it.title)}</td>
+            <td><span class="sub" style="margin:0;">${detailText}</span></td>
+            <td>
+              <div class="action-cell">
+                <label class="row-switch" title="Include or exclude this item in your active list/exports">
+                  <input type="checkbox" data-toggle-idx="${globalIdx}" ${it.enabled ? "checked" : ""} />
+                  <span>${it.enabled ? "On" : "Off"}</span>
+                </label>
+                ${renameBtn}
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join("");
+
+      tableBody.querySelectorAll("[data-toggle-idx]").forEach((cb) => {
+        cb.addEventListener("change", () => {
+          const item = filteredItems[Number(cb.getAttribute("data-toggle-idx"))];
+          if (!item) return;
+          item.enabled = cb.checked;
+          applyFilters();
+        });
+      });
+
+      tableBody.querySelectorAll("[data-rename-idx]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const item = filteredItems[Number(btn.getAttribute("data-rename-idx"))];
+          if (!item) return;
+          openRenameModal(item.kind === "extra" ? "extra" : "missing", item.rawItem);
+        });
+      });
+
+      pagination.style.display = totalPages > 1 ? "flex" : "none";
+      pageInfo.textContent = `Page ${currentPage} of ${totalPages}`;
+      prevPageBtn.disabled = currentPage <= 1;
+      nextPageBtn.disabled = currentPage >= totalPages;
+    }
+
+    function populateDatSelect(filterStr = "") {
+      const q = filterStr.trim().toLowerCase();
+      const matches = parsedDatEntries
+        .filter((r) => !q || r.romName.toLowerCase().includes(q) || r.title.toLowerCase().includes(q))
+        .slice(0, 150);
+
+      targetDatSelect.innerHTML = `<option value="">-- Select .dat entry to auto-fill filename --</option>` +
+        matches.map((r) => {
+          const fname = formatExpectedFilename(r.romName);
+          return `<option value="${escapeHtml(fname)}">${escapeHtml(r.title)} (${escapeHtml(fname)})</option>`;
+        }).join("");
+    }
+
+    function openRenameModal(mode, item) {
+      activeRenameContext = { mode, item };
+      targetDatSearch.value = "";
+      populateDatSelect("");
+
+      if (mode === "extra") {
+        renameModalTitle.textContent = "Rename Unmatched File";
+        renameModalDesc.textContent = `Map "${item.name}" to a .dat entry or enter a custom target filename.`;
+        sourceFileField.style.display = "none";
+        targetDatField.style.display = "block";
+        const origExt = getExt(item.name) || detectedExt;
+        newFilenameInput.value = `${stripExt(item.name)}.${origExt.replace(/^\./, "")}`;
+      } else {
+        const expectedFile = formatExpectedFilename(item.romName);
+        renameModalTitle.textContent = `Rename File to Match "${item.title}"`;
+        renameModalDesc.textContent = `Select a file from your folder to rename to "${expectedFile}".`;
+        sourceFileField.style.display = "block";
+        targetDatField.style.display = "none";
+
+        const candidateFiles = unmatchedFiles.length ? unmatchedFiles : scannedFiles;
+        sourceFileSelect.innerHTML = candidateFiles.length
+          ? candidateFiles.map((f) => `<option value="${escapeHtml(f.name)}">${escapeHtml(f.name)}</option>`).join("")
+          : `<option value="source_file${getExt(expectedFile)}">No files listed in folder</option>`;
+        newFilenameInput.value = expectedFile;
+      }
+
+      updateRenamePreview();
+      renameModalBackdrop.classList.add("open");
+      newFilenameInput.focus();
+    }
+
+    function closeRenameModal() {
+      renameModalBackdrop.classList.remove("open");
+      activeRenameContext = null;
+    }
+
+    function getCurrentOldName() {
+      if (!activeRenameContext) return "";
+      if (activeRenameContext.mode === "extra") return activeRenameContext.item.name;
+      return sourceFileSelect.value || "";
+    }
+
+    function updateRenamePreview() {
+      const oldName = getCurrentOldName() || "(select source file)";
+      const newName = newFilenameInput.value.trim() || "(enter target filename)";
+      renamePreview.innerHTML = `Old Name: <code>${escapeHtml(oldName)}</code><br />New Name: <code style="color:#6ee7b7;">${escapeHtml(newName)}</code>`;
+    }
+
+    sourceFileSelect.addEventListener("change", updateRenamePreview);
+    newFilenameInput.addEventListener("input", updateRenamePreview);
+    targetDatSearch.addEventListener("input", () => populateDatSelect(targetDatSearch.value));
+    targetDatSelect.addEventListener("change", () => {
+      if (targetDatSelect.value) {
+        newFilenameInput.value = targetDatSelect.value;
+        updateRenamePreview();
+      }
+    });
+
+    cancelRenameBtn.addEventListener("click", closeRenameModal);
+    renameModalBackdrop.addEventListener("click", (e) => {
+      if (e.target === renameModalBackdrop) closeRenameModal();
+    });
+
+    confirmRenameBtn.addEventListener("click", () => {
+      if (!activeRenameContext) return;
+      const oldName = getCurrentOldName().trim();
+      const newName = newFilenameInput.value.trim();
+      if (!oldName || !newName) return;
+
+      const reason = activeRenameContext.mode === "extra"
+        ? `Unmatched file -> ${activeRenameContext.item.name}`
+        : `Missing ROM -> ${activeRenameContext.item.title}`;
+
+      const existingIdx = renameQueue.findIndex((q) => q.oldName.toLowerCase() === oldName.toLowerCase());
+      const entry = { id: Date.now(), oldName, newName, reason };
+      if (existingIdx >= 0) renameQueue[existingIdx] = entry;
+      else renameQueue.push(entry);
+
+      closeRenameModal();
+      renderTable();
+      renderQueue();
+    });
+
+    clearQueueBtn.addEventListener("click", () => {
+      renameQueue = [];
+      lastBatchNote = "";
+      renderTable();
+      renderQueue();
+    });
+
+    function exportBatScript() {
+      if (!renameQueue.length) return;
+      const lines = [
+        "@echo off",
+        "rem Batch rename script generated by myjsemu Server ROM & .dat Auditor",
+        "chcp 65001 >nul",
+        ""
+      ];
+      for (const item of renameQueue) {
+        const safeOld = item.oldName.replace(/"/g, "");
+        const safeNew = item.newName.replace(/"/g, "");
+        lines.push(`if exist "${safeOld}" ren "${safeOld}" "${safeNew}"`);
+      }
+      lines.push("", "echo Done.", "pause");
+      downloadFile(lines.join("\r\n"), `${detectedFolder}_rename_roms.bat`, "application/bat;charset=utf-8;");
+    }
+
+    function exportRenameCsv() {
+      if (!renameQueue.length) return;
+      const lines = [["system_folder", "old_filename", "new_filename", "reason"].join(",")];
+      for (const item of renameQueue) {
+        const vals = [detectedFolder, item.oldName, item.newName, item.reason]
+          .map((v) => `"${String(v).replace(/"/g, '""')}"`);
+        lines.push(vals.join(","));
+      }
+      downloadFile(lines.join("\n"), `${detectedFolder}_rename_map.csv`, "text/csv;charset=utf-8;");
+    }
+
+    function exportActiveCsv() {
+      const rows = filteredItems.filter((it) => it.enabled);
+      const lines = [["system_folder", "type", "status", "filename", "title", "crc32"].join(",")];
+      for (const it of rows) {
+        const vals = [
+          detectedFolder,
+          it.kind,
+          it.status,
+          it.name,
+          it.title,
+          (it.crcs && it.crcs[0]) ? it.crcs[0].toUpperCase() : ""
+        ].map((v) => `"${String(v).replace(/"/g, '""')}"`);
+        lines.push(vals.join(","));
+      }
+      downloadFile(lines.join("\n"), `${detectedFolder}_active_list.csv`, "text/csv;charset=utf-8;");
+    }
+
+    function exportActiveTxt() {
+      const rows = filteredItems.filter((it) => it.enabled);
+      const lines = rows.map((it) => it.name);
+      downloadFile(lines.join("\n"), `${detectedFolder}_active_list.txt`, "text/plain;charset=utf-8;");
+    }
+
+    function downloadFile(content, filename, mime) {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    searchInput.addEventListener("input", applyFilters);
+    statusFilter.addEventListener("change", () => {
+      const [statusCombo] = statusFilter.value.split("|");
+      if (["extra", "missing_extra", "found_extra"].includes(statusCombo) && !showUnmatchedToggle.checked) {
+        showUnmatchedToggle.checked = true;
+      }
+      applyFilters();
+    });
+    showUnmatchedToggle.addEventListener("change", applyFilters);
+    parentsOnly.addEventListener("change", applyFilters);
+    usaWorldOnly.addEventListener("change", applyFilters);
+    hideBios.addEventListener("change", applyFilters);
+    exportMissingBtn.addEventListener("click", exportActiveCsv);
+    exportTxtBtn.addEventListener("click", exportActiveTxt);
+    exportBatBtn.addEventListener("click", exportBatScript);
+    exportRenameCsvBtn.addEventListener("click", exportRenameCsv);
+    prevPageBtn.addEventListener("click", () => { if (currentPage > 1) { currentPage--; renderTable(); } });
+    nextPageBtn.addEventListener("click", () => { currentPage++; renderTable(); });
+
+    fetchServerIndex();
+  </script>
+</body>
+</html>

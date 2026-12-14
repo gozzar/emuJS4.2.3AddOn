@@ -1,0 +1,1627 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EmulatorJS 4.2.3 — ROM Tester</title>
+    <style>
+        :root {
+            --bg-dark: #0f1115;
+            --bg-panel: #171a21;
+            --bg-card: #1f242d;
+            --bg-hover: #272d38;
+            --border: #2e3440;
+            --text-main: #eceff4;
+            --text-muted: #9aa5b1;
+            --accent: #3b82f6;
+            --pass: #10b981;
+            --fail: #ef4444;
+            --warn: #f59e0b;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: var(--bg-dark);
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Top Toolbar */
+        #top-bar {
+            padding: 12px 18px;
+            background: #13161c;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 1rem;
+            font-weight: 700;
+        }
+        .badge-ver {
+            font-size: 0.72rem;
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            padding: 2px 7px;
+            border-radius: 4px;
+            color: var(--text-muted);
+        }
+        .toolbar-controls {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+        }
+        select, input[type="text"], input[type="number"] {
+            padding: 6px 9px;
+            border-radius: 5px;
+            border: 1px solid var(--border);
+            background: var(--bg-dark);
+            color: var(--text-main);
+            font-size: 0.82rem;
+        }
+        .option-check {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            font-size: 0.78rem;
+            color: var(--text-muted);
+        }
+        button {
+            padding: 6px 10px;
+            border: 1px solid var(--border);
+            border-radius: 5px;
+            background: var(--bg-card);
+            color: var(--text-main);
+            font-size: 0.8rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.15s, border-color 0.15s;
+        }
+        button:hover:not(:disabled) {
+            background: var(--bg-hover);
+            border-color: #4c566a;
+        }
+        button:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+        button.primary {
+            background: var(--accent);
+            border-color: var(--accent);
+            color: #fff;
+        }
+        button.primary:hover:not(:disabled) {
+            background: #2563eb;
+        }
+        button.danger {
+            background: #7f1d1d;
+            border-color: #991b1b;
+        }
+        button.mini-btn {
+            padding: 2px 7px;
+            font-size: 0.7rem;
+            border-radius: 4px;
+        }
+
+        /* Timers Strip */
+        #timers-bar {
+            padding: 8px 18px;
+            background: #141820;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            flex-wrap: wrap;
+            gap: 14px;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 0.78rem;
+        }
+        .timers-group {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+        }
+        .timer-pill {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            background: var(--bg-panel);
+            border: 1px solid var(--border);
+            border-radius: 5px;
+            padding: 4px 9px;
+        }
+        .timer-label {
+            color: var(--text-muted);
+            font-weight: 600;
+        }
+        .timer-val {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-weight: 700;
+            color: var(--text-main);
+        }
+        .timer-val.current { color: var(--warn); }
+        .timer-val.elapsed { color: #60a5fa; }
+        .timer-val.total   { color: var(--pass); }
+        .timer-val.avg     { color: #c084fc; }
+        .timer-val.eta     { color: #fbbf24; }
+
+        /* Main Workspace */
+        #workspace {
+            display: grid;
+            grid-template-columns: 1.2fr 0.8fr;
+            gap: 14px;
+            padding: 14px 18px;
+            flex: 1;
+        }
+        @media (max-width: 1100px) {
+            #workspace { grid-template-columns: 1fr; }
+        }
+
+        /* Left Column: Pass / Fail / Not Tested Lists */
+        #lists-column {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            min-height: 460px;
+        }
+        @media (max-width: 900px) {
+            #lists-column { grid-template-columns: 1fr; }
+        }
+        .status-column {
+            background: var(--bg-panel);
+            border: 1px solid var(--border);
+            border-radius: 7px;
+            display: flex;
+            flex-direction: column;
+            max-height: 80vh;
+        }
+        .col-header {
+            padding: 8px 10px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.84rem;
+            font-weight: 700;
+        }
+        .col-header-left {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .col-header-actions {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+        .col-pass .col-header { border-top: 3px solid var(--pass); }
+        .col-fail .col-header { border-top: 3px solid var(--fail); }
+        .col-none .col-header { border-top: 3px solid #64748b; }
+
+        .col-count {
+            padding: 1px 7px;
+            border-radius: 999px;
+            font-size: 0.74rem;
+            background: var(--bg-card);
+        }
+        .col-pass .col-count { color: #6ee7b7; background: #064e3b; }
+        .col-fail .col-count { color: #fca5a5; background: #7f1d1d; }
+        .col-none .col-count { color: #cbd5e1; background: #2e3440; }
+
+        .col-body {
+            flex: 1;
+            overflow-y: auto;
+            padding: 7px;
+        }
+        .rom-card {
+            background: var(--bg-card);
+            border: 1px solid transparent;
+            border-radius: 5px;
+            padding: 7px 9px;
+            margin-bottom: 5px;
+            cursor: pointer;
+            font-size: 0.8rem;
+        }
+        .rom-card:hover { border-color: #4c566a; background: var(--bg-hover); }
+        .rom-card.active { border-color: var(--accent); background: #1e293b; }
+        .rom-card-title {
+            font-weight: 600;
+            word-break: break-word;
+        }
+        .rom-card-meta {
+            margin-top: 3px;
+            font-size: 0.71rem;
+            color: var(--text-muted);
+            word-break: break-word;
+        }
+        .empty-col {
+            padding: 14px 8px;
+            text-align: center;
+            color: var(--text-muted);
+            font-size: 0.78rem;
+        }
+
+        /* Right Column: Player + Phases + Captures + Log */
+        #player-column {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        #phase-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 8px;
+            background: var(--bg-panel);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 9px 12px;
+            font-size: 0.84rem;
+        }
+        .phase-steps {
+            display: flex;
+            gap: 6px;
+            align-items: center;
+        }
+        .phase-step {
+            padding: 3px 8px;
+            border-radius: 4px;
+            background: var(--bg-card);
+            color: var(--text-muted);
+            font-size: 0.74rem;
+            font-weight: 600;
+        }
+        .phase-step.active { background: var(--warn); color: #000; }
+        .phase-step.done   { background: var(--pass); color: #000; }
+        .phase-step.error  { background: var(--fail); color: #fff; }
+
+        #stage-area {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #08090c;
+            border: 1px solid var(--border);
+            border-radius: 7px;
+            height: 300px;
+            padding: 8px;
+        }
+        #emulator-wrapper {
+            width: 400px;
+            height: 280px;
+            max-width: 100%;
+            max-height: 100%;
+            background: #000;
+        }
+        #game { width: 100%; height: 100%; }
+
+        /* Captured PNGs Grid: 5 wide, stacked vertically with vertical scrollbar */
+        #shots-panel {
+            background: var(--bg-panel);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 8px 12px;
+        }
+        #shots-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.78rem;
+            color: var(--text-muted);
+            margin-bottom: 6px;
+        }
+        #shots-strip {
+            display: grid;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            gap: 8px;
+            width: 100%;
+            height: 132px;
+            overflow-y: scroll;
+            overflow-x: hidden;
+            padding-right: 4px;
+            align-content: start;
+            scrollbar-width: thin;
+            scrollbar-color: #4c566a var(--bg-dark);
+        }
+        #shots-strip::-webkit-scrollbar {
+            width: 8px;
+        }
+        #shots-strip::-webkit-scrollbar-track {
+            background: var(--bg-dark);
+            border-radius: 4px;
+        }
+        #shots-strip::-webkit-scrollbar-thumb {
+            background: #4c566a;
+            border-radius: 4px;
+        }
+        #shots-strip::-webkit-scrollbar-thumb:hover {
+            background: #64748b;
+        }
+        .shots-empty-msg {
+            grid-column: 1 / -1;
+            color: var(--text-muted);
+            font-size: 0.75rem;
+            padding-top: 6px;
+        }
+        .shot-thumb {
+            width: 100%;
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 5px;
+            padding: 4px;
+            text-align: center;
+        }
+        .shot-thumb img {
+            width: 100%;
+            height: 60px;
+            object-fit: contain;
+            border-radius: 3px;
+            display: block;
+            background: #000;
+        }
+        .shot-thumb-name {
+            margin-top: 3px;
+            font-size: 0.65rem;
+            color: var(--text-muted);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .shot-thumb a {
+            display: inline-block;
+            margin-top: 2px;
+            font-size: 0.65rem;
+            color: #60a5fa;
+            text-decoration: none;
+        }
+        .shot-thumb a:hover { text-decoration: underline; }
+
+        #log-panel {
+            height: 140px;
+            background: var(--bg-panel);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            display: flex;
+            flex-direction: column;
+        }
+        #log-header {
+            padding: 6px 12px;
+            border-bottom: 1px solid var(--border);
+            font-size: 0.78rem;
+            color: var(--text-muted);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        #log-output {
+            flex: 1;
+            overflow-y: auto;
+            padding: 8px 12px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 0.75rem;
+            line-height: 1.42;
+        }
+        .log-info { color: #cbd5e1; }
+        .log-pass { color: var(--pass); }
+        .log-warn { color: var(--warn); }
+        .log-fail { color: var(--fail); }
+    </style>
+</head>
+<body>
+
+<script>
+// Patch WebGL/WebGL2 context creation so drawing buffers remain readable for PNG export
+(function patchWebGLPreserveBuffer() {
+    if (window.__ejsPreserveBufferPatched) return;
+    window.__ejsPreserveBufferPatched = true;
+
+    const origGetContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, attrs) {
+        if (type === "webgl" || type === "webgl2" || type === "experimental-webgl") {
+            attrs = Object.assign({}, attrs, { preserveDrawingBuffer: true });
+        }
+        return origGetContext.call(this, type, attrs);
+    };
+})();
+</script>
+
+<div id="top-bar">
+    <div class="brand">
+        <span>EmulatorJS ROM Tester</span>
+        <span class="badge-ver">v4.2.3</span>
+    </div>
+
+    <div class="toolbar-controls">
+        <select id="system-select" title="Target System"></select>
+        <input type="text" id="filter-input" placeholder="Filter ROM name..." oninput="renderLists()">
+        <label class="option-check">
+            Timeout (s):
+            <input type="number" id="timeout-sec" value="20" min="5" max="120" style="width:54px; padding:4px 6px;">
+        </label>
+        <label class="option-check">
+            Pause (s):
+            <input type="number" id="pause-sec" value="10" min="0" max="60" style="width:50px; padding:4px 6px;">
+        </label>
+        <label class="option-check">
+            <input type="checkbox" id="capture-png-enabled" checked onchange="syncCapturePngControls()"> Capture PNG
+        </label>
+        <label class="option-check">
+            <input type="checkbox" id="auto-download-png"> Auto-save PNG
+        </label>
+        <label class="option-check">
+            <input type="checkbox" id="skip-passed" checked onchange="renderTimersBar()"> Skip passed
+        </label>
+        <label class="option-check">
+            <input type="checkbox" id="retry-failed" onchange="renderTimersBar()"> Retry failed
+        </label>
+
+        <button class="primary" id="btn-run-all" onclick="startBatchTest()">Run Batch</button>
+        <button class="danger" id="btn-stop" onclick="stopBatchTest()" disabled>Stop</button>
+        <button onclick="scanSystemFolder(true)">Rescan</button>
+        <button onclick="saveProgressFile()" title="Save progress JSON file">Save File</button>
+        <button onclick="triggerLoadProgressFile()" title="Load progress JSON file to continue">Load File</button>
+        <button onclick="resetAllStatuses()" title="Reset all ROMs to Not Tested">Reset</button>
+        <input type="file" id="load-progress-input" accept=".json,application/json" style="display:none;" onchange="handleProgressFileSelected(event)">
+    </div>
+</div>
+
+<div id="timers-bar">
+    <div class="timers-group">
+        <div class="timer-pill">
+            <span class="timer-label">Current ROM:</span>
+            <span class="timer-val current" id="timer-current-rom">0.0s</span>
+        </div>
+        <div class="timer-pill">
+            <span class="timer-label">Elapsed (Batch):</span>
+            <span class="timer-val elapsed" id="timer-elapsed-batch">00:00.0</span>
+        </div>
+        <div class="timer-pill">
+            <span class="timer-label">Total (Session):</span>
+            <span class="timer-val total" id="timer-total-session">00:00.0</span>
+        </div>
+        <div class="timer-pill">
+            <span class="timer-label">Avg / ROM:</span>
+            <span class="timer-val avg" id="timer-avg-rom">--</span>
+        </div>
+        <div class="timer-pill">
+            <span class="timer-label">Est. Remaining:</span>
+            <span class="timer-val eta" id="timer-est-remaining">--</span>
+        </div>
+    </div>
+    <button class="mini-btn" onclick="resetTimers()">Reset Timers</button>
+</div>
+
+<div id="workspace">
+    <div id="lists-column">
+        <section class="status-column col-pass">
+            <div class="col-header">
+                <div class="col-header-left">
+                    <span>Passed</span>
+                    <span class="col-count" id="count-pass">0</span>
+                </div>
+            </div>
+            <div class="col-body" id="list-pass"></div>
+        </section>
+
+        <section class="status-column col-fail">
+            <div class="col-header">
+                <div class="col-header-left">
+                    <span>Failed</span>
+                    <span class="col-count" id="count-fail">0</span>
+                </div>
+                <div class="col-header-actions">
+                    <button class="mini-btn" id="btn-copy-failed" onclick="copyFailedRoms()" title="Copy failed ROMs and error reasons to clipboard" disabled>Copy</button>
+                    <button class="mini-btn" id="btn-export-failed" onclick="exportFailedTxt()" title="Download failed ROMs as a .txt file" disabled>.TXT</button>
+                </div>
+            </div>
+            <div class="col-body" id="list-fail"></div>
+        </section>
+
+        <section class="status-column col-none">
+            <div class="col-header">
+                <div class="col-header-left">
+                    <span>Not Tested</span>
+                    <span class="col-count" id="count-untested">0</span>
+                </div>
+            </div>
+            <div class="col-body" id="list-untested"></div>
+        </section>
+    </div>
+
+    <div id="player-column">
+        <div id="phase-bar">
+            <div>
+                <strong id="active-rom-label">No ROM loaded</strong>
+                <span id="active-core-label" style="color:var(--text-muted); margin-left:6px; font-size:0.78rem;"></span>
+            </div>
+            <div class="phase-steps">
+                <span class="phase-step" id="phase-1">1/3 ROM</span>
+                <span class="phase-step" id="phase-2">2/3 Core</span>
+                <span class="phase-step" id="phase-3">3/3 Boot</span>
+            </div>
+        </div>
+
+        <div id="stage-area">
+            <div id="emulator-wrapper">
+                <div id="game"></div>
+            </div>
+        </div>
+
+        <div id="shots-panel">
+            <div id="shots-header">
+                <span>Captured PNGs (<span id="shot-count">0</span>)</span>
+                <div style="display:flex; gap:6px;">
+                    <button class="mini-btn" id="btn-snap-now" onclick="manualSnapActiveRom()">Snap Now</button>
+                    <button class="mini-btn" id="btn-download-all-shots" onclick="downloadAllShots()" disabled>Download All PNGs</button>
+                    <button class="mini-btn" onclick="clearShots()">Clear</button>
+                </div>
+            </div>
+            <div id="shots-strip">
+                <span class="shots-empty-msg">Screenshots appear here 5 wide and stack vertically as &lt;rom-name&gt;.png when Capture PNG is ON.</span>
+            </div>
+        </div>
+
+        <div id="log-panel">
+            <div id="log-header">
+                <span>Diagnostic Log</span>
+                <div style="display:flex; gap:6px;">
+                    <button class="mini-btn" onclick="clearEmulator()">Reset Player</button>
+                    <button class="mini-btn" onclick="clearLogs()">Clear</button>
+                </div>
+            </div>
+            <div id="log-output"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+const SYSTEMS = {
+    nes:        { name: "NES",              core: "nes",										path: "/roms/nes/",        	extensions: [".nes", ".fds", ".unif", ".unf", ".zip"] },
+    snes:       { name: "SNES",             core: "snes",										path: "/roms/snes/",       	extensions: [".smc", ".sfc", ".zip"] },
+    n64:        { name: "Nintendo 64",      core: "n64",         								path: "/roms/n64/",       	extensions: [".n64", ".v64", ".z64", ".zip"] },
+    gb:         { name: "Game Boy",         core: "gb",          								path: "/roms/gb/",        	extensions: [".gb", ".zip"] },
+    gbc:        { name: "Game Boy Color",   core: "gbc",         								path: "/roms/gbc/",        	extensions: [".gbc", ".zip"] },
+    gba:        { name: "Game Boy Advance", core: "gba",          								path: "/roms/gba/",        	extensions: [".gba", ".zip"] },
+    nds:        { name: "Nintendo DS",      core: "nds",          								path: "/roms/nds/",        	extensions: [".nds", ".zip"] },
+    psx:        { name: "PlayStation",      core: "psx",          	bios: "/bios/scph5501.bin",	path: "/roms/psx/",         extensions: [".pbp", ".cue", ".bin", ".img", ".iso", ".chd", ".zip"] },
+    psp:        { name: "PSP",              core: "psp",          								path: "/roms/psp/",        	extensions: [".cso", ".pbp", ".iso", ".zip"] },
+    segams:     { name: "Master System",    core: "segaMS",       								path: "/roms/segams/",     	extensions: [".sms", ".zip"] },
+    segamd:     { name: "Genesis / MD",     core: "segaMD",       								path: "/roms/segamd/",     	extensions: [".md", ".gen", ".smd", ".bin", ".zip"] },
+    segacd:     { name: "Sega CD",          core: "segaCD",       	bios: "/bios/bios_CD_U.bin",path: "/roms/segacd/",      extensions: [".cue", ".iso", ".chd", ".bin", ".zip"] },
+    sega32x:    { name: "Sega 32X",         core: "sega32x",      								path: "/roms/sega32x/",    	extensions: [".32x", ".bin", ".zip"] },
+    segasaturn: { name: "Sega Saturn",      core: "yabause",      								path: "/roms/segasaturn/", 	extensions: [".cue", ".iso", ".chd", ".img", ".bin", ".zip"] },
+    segagg:     { name: "Game Gear",        core: "segaGG",       								path: "/roms/segagg/",     	extensions: [".gg", ".zip"] },
+    pce:        { name: "PC Engine",        core: "pce",          	bios: "/bios/syscard3.pce",	path: "/roms/pce/",         extensions: [".pce", ".cue", ".chd", ".zip"] },
+    arcade:     { name: "Arcade (FBNeo)",   core: "fbneo",        								path: "/roms/arcade/",     	extensions: [".zip", ".7z"] },
+    mame2003:   { name: "MAME 2003",        core: "mame2003_plus",								path: "/roms/mame2003/",   	extensions: [".zip"] },
+	n3ds: 		{ name: "Nintendo3DS(WIP)",	core: "3ds", 			biosUrl: "",				path: "/roms/3ds/",   		extensions: ['.3ds', '.cci', '.cxi', '.img', '.iso', '.chd', '.bin', '.zip'] },
+    vb: 		{ name: "Virtual Boy",		core: "vb", 			biosUrl: "",  				path: "/roms/vb/", 			extensions: ['.vb', '.vboy', '.img', '.iso', '.chd', '.bin', '.zip'] },
+    atari2600: 	{ name: "Atari 2600",		core: "atari2600", 		biosUrl: "",  				path: "/roms/atari2600/", 	extensions: ['.a26', '.bin', '.img', '.iso', '.chd', '.zip'] },
+    atari5200: 	{ name: "Atari 5200",		core: "atari5200", 		biosUrl: "",  				path: "/roms/atari5200/", 	extensions: ['.a52', '.bin', '.img', '.iso', '.chd', '.zip'] },
+    atari7800: 	{ name: "Atari 7800", 		core: "atari7800",		biosUrl: "",  				path: "/roms/atari7800/", 	extensions: ['.a78', '.bin', '.img', '.iso', '.chd', '.zip'] },
+    jaguar: 	{ name: "Atari Jaguar",		core: "jaguar", 		biosUrl: "",  				path: "/roms/jaguar/", 		extensions: ['.j64', '.jag', '.img', '.iso', '.chd', '.bin', '.zip'] },
+    lynx: 		{ name: "Atari Lynx",		core: "lynx", 			biosUrl: "",  				path: "/roms/lynx/", 		extensions: ['.lnx', '.img', '.iso', '.chd', '.bin', '.zip'] },
+    p3do: 		{ name: "3DO", 				core: "3do", 			biosUrl: "", 				path: "/roms/3do/", 		extensions: ['.img', '.iso', '.chd', '.bin', '.zip'] },
+    tg16: 		{ name: "TurboGrafx-16",	core: "mednafen_pce", 	biosUrl: "",  				path: "/roms/tg16/", 		extensions: ['.pce', '.img', '.iso', '.chd', '.bin', '.zip'] },
+    tgcd: 		{ name: "TurboGrafx-CD",	core: "mednafen_pce", 	biosUrl: "/bios/syscard3.pce",path: "/roms/tgcd/", 		extensions: ['.img', '.iso', '.chd', '.bin', '.zip'] },
+    ngp: 		{ name: "NEO-GEO Pocket",	core: "mednafen_ngp", 	biosUrl: "",  				path: "/roms/ngp/", 		extensions: ['.gg', '.img', '.iso', '.chd', '.bin', '.zip'] },
+    ngpc: 		{ name: "NEO-GEOPocketColor",core: "mednafen_ngp", 	biosUrl: "",  				path: "/roms/ngpc/", 		extensions: ['.gg', '.img', '.iso', '.chd', '.bin', '.zip'] },
+    ws: 		{ name: "WonderSwan",		core: "mednafen_wswan", biosUrl: "", 				path: "/roms/ws/", 			extensions: ['.gg', '.img', '.iso', '.chd', '.bin', '.zip'] },
+    wsc: 		{ name: "WonderSwan Color", core: "mednafen_wswan",	biosUrl: "",  				path: "/roms/wsc/", 		extensions: ['.gg', '.img', '.iso', '.chd', '.bin', '.zip'] },
+    coleco: 	{ name: "ColecoVision",		core: "coleco", 		biosUrl: "/bios/colecovision.rom",path: "/roms/coleco/",extensions: ['.col', '.rom', '.img', '.iso', '.chd', '.bin', '.zip'] },
+    c64: 		{ name: "Commodore64(WIP)",	core: "c64", 			biosUrl: "JiffyDOS_C64.bin",path: "/roms/c64/", 		extensions: ['.d64', '.img', '.iso', '.chd', '.bin', '.zip'] },
+    c128: 		{ name: "Commodore128(WIP)",core: "c128", 			biosUrl: "JiffyDOS_C128.bin",path: "/roms/c128/", 		extensions: ['.gg', '.img', '.iso', '.chd', '.bin', '.zip'] },
+    amiga: 		{ name: "CommodoreAmiga(WIP)",core: "amiga", 		biosUrl: "kick40068.A4000", path: "/roms/amiga/", 		extensions: ['.lha', '.img', '.iso', '.chd', '.bin', '.zip'] },
+    amigacd: 	{ name: "CommodoreAmigaCD(WIP)",core: "amiga", 		biosUrl: "kick40060.CD32",  path: "/roms/amigacd/", 	extensions: ['.lha', '.img', '.iso', '.chd', '.bin', '.zip'] },
+    amigacdtv: 	{ name: "CommodoreAmigaCDTV(WIP)",core: "amiga", 	biosUrl: "kick34005.CDTV",  path: "/roms/amigacdtv/", 	extensions: ['.gg', '.img', '.iso', '.chd', '.bin', '.zip'] },
+    pet: 		{ name: "CommodorePET(WIP)",core: "pet", 			biosUrl: "",  				path: "/roms/pet/", 		extensions: ['.gg', '.img', '.iso', '.chd', '.bin', '.zip'] },
+    plus4: 		{ name: "CommodorePlus4(WIP)",core: "plus4", 		biosUrl: "",  				path: "/roms/plus4/", 		extensions: ['.gg', '.img', '.iso', '.chd', '.bin', '.zip'] },
+    vic20: 		{ name: "CommodoreVIC-20(WIP)",core: "vic20", 		biosUrl: "",  				path: "/roms/vic20/", 		extensions: ['.gg', '.img', '.iso', '.chd', '.bin', '.zip'] }
+
+	
+	
+};
+
+const STORAGE_PREFIX = "ejs423_rom_tester_v2_";
+const BATCH_GAP_MS = 600;
+
+let romEntries = [];
+let capturedShots = [];
+let activeIndex = -1;
+let isBatchRunning = false;
+let activeCheckTimer = null;
+let activePauseTimer = null;
+let capturedErrors = [];
+
+// Timer state (milliseconds)
+let currentRomStartPerf = null;
+let lastCurrentRomMs = 0;
+let batchElapsedMs = 0;
+let batchRunStartPerf = null;
+let sessionTotalMs = 0;
+let sessionTickLastPerf = performance.now();
+let uiTimerInterval = null;
+
+function formatDurationClock(ms) {
+    const safeMs = Math.max(0, ms);
+    const totalTenths = Math.floor(safeMs / 100);
+    const tenths = totalTenths % 10;
+    const totalSec = Math.floor(totalTenths / 10);
+    const mins = Math.floor(totalSec / 60);
+    const secs = totalSec % 60;
+    return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}.${tenths}`;
+}
+
+function formatSecondsTenths(ms) {
+    return `${(Math.max(0, ms) / 1000).toFixed(1)}s`;
+}
+
+function getLiveCurrentRomMs() {
+    if (currentRomStartPerf !== null) {
+        return performance.now() - currentRomStartPerf;
+    }
+    return lastCurrentRomMs;
+}
+
+function getLiveBatchElapsedMs() {
+    if (isBatchRunning && batchRunStartPerf !== null) {
+        return batchElapsedMs + (performance.now() - batchRunStartPerf);
+    }
+    return batchElapsedMs;
+}
+
+function getAverageRomMs() {
+    const completed = romEntries.filter(r => r.durationMs > 0);
+    if (completed.length === 0) return null;
+    const sum = completed.reduce((acc, r) => acc + r.durationMs, 0);
+    return sum / completed.length;
+}
+
+function getRemainingQueuedCount() {
+    const skipPassed = document.getElementById("skip-passed").checked;
+    const retryFailed = document.getElementById("retry-failed").checked;
+    let remaining = 0;
+
+    for (let i = 0; i < romEntries.length; i++) {
+        if (i === activeIndex && currentRomStartPerf !== null) continue;
+        const st = romEntries[i].status;
+        if (st === "testing") continue;
+        if (st === "pass" && skipPassed) continue;
+        if (st === "fail" && !retryFailed) continue;
+        remaining++;
+    }
+    return remaining;
+}
+
+function getEstimatedRemainingMs() {
+    const remainingCount = getRemainingQueuedCount();
+    const activeRomRemaining = currentRomStartPerf !== null
+        ? Math.max(0, (getAverageRomMs() || ((parseInt(document.getElementById("pause-sec").value, 10) || 10) * 1000 + 1500)) - getLiveCurrentRomMs())
+        : 0;
+
+    if (remainingCount === 0 && activeRomRemaining === 0) {
+        return romEntries.length > 0 ? 0 : null;
+    }
+
+    const avgMs = getAverageRomMs();
+    const fallbackPerRomMs = ((parseInt(document.getElementById("pause-sec").value, 10) || 10) * 1000) + 1500;
+    const perRomMs = avgMs !== null ? avgMs : fallbackPerRomMs;
+
+    return activeRomRemaining + remainingCount * (perRomMs + BATCH_GAP_MS);
+}
+
+function renderTimersBar() {
+    const now = performance.now();
+    const delta = Math.max(0, now - sessionTickLastPerf);
+    sessionTickLastPerf = now;
+    sessionTotalMs += delta;
+
+    document.getElementById("timer-current-rom").textContent = formatSecondsTenths(getLiveCurrentRomMs());
+    document.getElementById("timer-elapsed-batch").textContent = formatDurationClock(getLiveBatchElapsedMs());
+    document.getElementById("timer-total-session").textContent = formatDurationClock(sessionTotalMs);
+
+    const avgMs = getAverageRomMs();
+    document.getElementById("timer-avg-rom").textContent = avgMs !== null ? formatSecondsTenths(avgMs) : "--";
+
+    const estMs = getEstimatedRemainingMs();
+    const prefix = (estMs !== null && estMs > 0 && avgMs === null) ? "~" : "";
+    document.getElementById("timer-est-remaining").textContent = estMs !== null ? `${prefix}${formatDurationClock(estMs)}` : "--";
+}
+
+function startTimersLoop() {
+    if (uiTimerInterval) clearInterval(uiTimerInterval);
+    sessionTickLastPerf = performance.now();
+    uiTimerInterval = setInterval(renderTimersBar, 100);
+    renderTimersBar();
+}
+
+function resetTimers() {
+    lastCurrentRomMs = 0;
+    currentRomStartPerf = currentRomStartPerf !== null ? performance.now() : null;
+    batchElapsedMs = 0;
+    batchRunStartPerf = isBatchRunning ? performance.now() : null;
+    sessionTotalMs = 0;
+    sessionTickLastPerf = performance.now();
+    renderTimersBar();
+    log("Timers reset (Current ROM, Elapsed Batch, Total Session).", "info");
+}
+
+window.addEventListener("error", (e) => {
+    const msg = e.message || "Script error";
+    capturedErrors.push(msg);
+    log(`Runtime Error: ${msg}`, "fail");
+});
+window.addEventListener("unhandledrejection", (e) => {
+    const msg = e.reason ? (e.reason.message || String(e.reason)) : "Unhandled promise rejection";
+    capturedErrors.push(msg);
+    log(`Promise Rejection: ${msg}`, "fail");
+});
+
+function log(message, level = "info") {
+    const out = document.getElementById("log-output");
+    const line = document.createElement("div");
+    line.className = `log-${level}`;
+    const ts = new Date().toLocaleTimeString();
+    line.textContent = `[${ts}] ${message}`;
+    out.appendChild(line);
+    out.scrollTop = out.scrollHeight;
+}
+
+function clearLogs() {
+    document.getElementById("log-output").innerHTML = "";
+}
+
+function isCapturePngEnabled() {
+    return document.getElementById("capture-png-enabled").checked;
+}
+
+function syncCapturePngControls() {
+    const enabled = isCapturePngEnabled();
+    document.getElementById("auto-download-png").disabled = !enabled;
+    log(`PNG capture turned ${enabled ? "ON" : "OFF"}.`, "info");
+}
+
+function getRomPngName(fileName) {
+    const dotIdx = fileName.lastIndexOf(".");
+    const baseName = dotIdx > 0 ? fileName.substring(0, dotIdx) : fileName;
+    return `${baseName}.png`;
+}
+
+function setPhase(phaseNum, state = "active") {
+    for (let i = 1; i <= 3; i++) {
+        const el = document.getElementById(`phase-${i}`);
+        el.classList.remove("active", "done", "error");
+        if (i < phaseNum) el.classList.add("done");
+        else if (i === phaseNum) el.classList.add(state);
+    }
+}
+
+function resetPhases() {
+    for (let i = 1; i <= 3; i++) {
+        document.getElementById(`phase-${i}`).classList.remove("active", "done", "error");
+    }
+}
+
+function getStorageKey(sysKey) {
+    return `${STORAGE_PREFIX}${sysKey}`;
+}
+
+function saveToLocalStorage() {
+    const sysKey = document.getElementById("system-select").value;
+    const map = {};
+    romEntries.forEach(r => {
+        map[r.fileName] = {
+            status: r.status === "testing" ? "untested" : r.status,
+            note: r.note,
+            durationMs: r.durationMs,
+            testedAt: r.testedAt,
+            pngName: r.pngName || ""
+        };
+    });
+    try {
+        localStorage.setItem(getStorageKey(sysKey), JSON.stringify({
+            system: sysKey,
+            updatedAt: new Date().toISOString(),
+            entries: map
+        }));
+    } catch (_) {}
+}
+
+function applySavedMap(savedEntriesMap) {
+    if (!savedEntriesMap || typeof savedEntriesMap !== "object") return 0;
+    let matched = 0;
+    romEntries.forEach(entry => {
+        if (savedEntriesMap[entry.fileName]) {
+            const s = savedEntriesMap[entry.fileName];
+            entry.status = ["pass", "fail", "untested"].includes(s.status) ? s.status : "untested";
+            entry.note = s.note || "";
+            entry.durationMs = s.durationMs || 0;
+            entry.testedAt = s.testedAt || "";
+            entry.pngName = s.pngName || "";
+            matched++;
+        }
+    });
+    return matched;
+}
+
+function initSystems() {
+    const sel = document.getElementById("system-select");
+    sel.innerHTML = "";
+    Object.keys(SYSTEMS).forEach((key) => {
+        const opt = document.createElement("option");
+        opt.value = key;
+        opt.textContent = `${SYSTEMS[key].name} (${key})`;
+        sel.appendChild(opt);
+    });
+    sel.addEventListener("change", () => {
+        stopBatchTest();
+        clearEmulator();
+        scanSystemFolder(false);
+    });
+}
+
+async function scanSystemFolder(ignoreLocalCache = false) {
+    const sysKey = document.getElementById("system-select").value;
+    const sys = SYSTEMS[sysKey];
+    romEntries = [];
+    activeIndex = -1;
+    renderLists();
+
+    log(`Scanning ${sys.path} for ${sys.name} (${sys.extensions.join(", ")})...`);
+
+    let foundFiles = [];
+
+    try {
+        const res = await fetch(sys.path, { cache: "no-store" });
+        if (res.ok) {
+            const contentType = res.headers.get("content-type") || "";
+            if (contentType.includes("application/json")) {
+                const json = await res.json();
+                foundFiles = Array.isArray(json) ? json : (json.files || json.roms || []);
+            } else {
+                const html = await res.text();
+                const doc = new DOMParser().parseFromString(html, "text/html");
+                doc.querySelectorAll("a").forEach((a) => {
+                    const href = a.getAttribute("href");
+                    if (!href || href.startsWith("?") || href.startsWith("#") || href.endsWith("/")) return;
+                    const decoded = decodeURIComponent(href).split("/").pop();
+                    if (decoded) foundFiles.push(decoded);
+                });
+            }
+        }
+    } catch (err) {
+        log(`Directory fetch failed for ${sys.path}: ${err.message}`, "warn");
+    }
+
+    if (foundFiles.length === 0) {
+        try {
+            const manifestRes = await fetch(`${sys.path}roms.json`, { cache: "no-store" });
+            if (manifestRes.ok) {
+                const data = await manifestRes.json();
+                foundFiles = Array.isArray(data) ? data : (data.roms || data.files || []);
+                log(`Loaded ${foundFiles.length} entries from ${sys.path}roms.json`, "info");
+            }
+        } catch (_) {}
+    }
+
+    let cachedData = null;
+    if (!ignoreLocalCache) {
+        try {
+            const raw = localStorage.getItem(getStorageKey(sysKey));
+            if (raw) cachedData = JSON.parse(raw);
+        } catch (_) {}
+    }
+
+    if (foundFiles.length === 0 && cachedData && cachedData.entries) {
+        foundFiles = Object.keys(cachedData.entries);
+        log(`Server unreachable — restored ${foundFiles.length} ROMs from local progress cache.`, "warn");
+    }
+
+    const seen = new Set();
+    foundFiles.forEach((rawName) => {
+        const fileName = String(rawName).split("/").pop();
+        const dotIdx = fileName.lastIndexOf(".");
+        if (dotIdx === -1) return;
+        const ext = fileName.substring(dotIdx).toLowerCase();
+        if (!sys.extensions.includes(ext)) return;
+        if (seen.has(fileName)) return;
+        seen.add(fileName);
+
+        romEntries.push({
+            fileName,
+            url: sys.path + encodeURIComponent(fileName).replace(/%2F/g, "/"),
+            status: "untested",
+            note: "",
+            durationMs: 0,
+            testedAt: "",
+            pngName: ""
+        });
+    });
+
+    romEntries.sort((a, b) => a.fileName.localeCompare(b.fileName));
+
+    if (cachedData && cachedData.entries && !ignoreLocalCache) {
+        const restored = applySavedMap(cachedData.entries);
+        if (restored > 0) {
+            log(`Restored saved status for ${restored} ROM(s) in ${sysKey}.`, "info");
+        }
+    }
+
+    log(`Ready with ${romEntries.length} ROM(s) in ${sys.path}`, romEntries.length ? "pass" : "warn");
+    renderLists();
+    renderTimersBar();
+}
+
+function renderLists() {
+    const filter = document.getElementById("filter-input").value.toLowerCase();
+    const passContainer = document.getElementById("list-pass");
+    const failContainer = document.getElementById("list-fail");
+    const noneContainer = document.getElementById("list-untested");
+
+    const passItems = [];
+    const failItems = [];
+    const noneItems = [];
+
+    romEntries.forEach((entry, idx) => {
+        if (filter && !entry.fileName.toLowerCase().includes(filter)) return;
+        const item = { entry, idx };
+        if (entry.status === "pass") passItems.push(item);
+        else if (entry.status === "fail") failItems.push(item);
+        else noneItems.push(item);
+    });
+
+    document.getElementById("count-pass").textContent = passItems.length;
+    document.getElementById("count-fail").textContent = failItems.length;
+    document.getElementById("count-untested").textContent = noneItems.length;
+
+    const totalFailed = romEntries.filter(r => r.status === "fail").length;
+    document.getElementById("btn-copy-failed").disabled = totalFailed === 0;
+    document.getElementById("btn-export-failed").disabled = totalFailed === 0;
+
+    renderColumn(passContainer, passItems, "No passed ROMs yet.");
+    renderColumn(failContainer, failItems, "No failed ROMs.");
+    renderColumn(noneContainer, noneItems, "No untested ROMs remaining.");
+}
+
+function renderColumn(container, items, emptyText) {
+    container.innerHTML = "";
+    if (items.length === 0) {
+        container.innerHTML = `<div class="empty-col">${emptyText}</div>`;
+        return;
+    }
+
+    items.forEach(({ entry, idx }) => {
+        const card = document.createElement("div");
+        card.className = "rom-card" + (idx === activeIndex ? " active" : "");
+        card.onclick = () => {
+            if (isBatchRunning) return;
+            testSingleRom(idx);
+        };
+
+        const title = document.createElement("div");
+        title.className = "rom-card-title";
+        title.textContent = entry.fileName;
+        card.appendChild(title);
+
+        const metaParts = [];
+        if (entry.status === "testing") metaParts.push("Testing...");
+        if (entry.durationMs) metaParts.push(`${(entry.durationMs / 1000).toFixed(1)}s`);
+        if (entry.pngName) metaParts.push(entry.pngName);
+        if (entry.note) metaParts.push(entry.note);
+
+        if (metaParts.length > 0) {
+            const meta = document.createElement("div");
+            meta.className = "rom-card-meta";
+            meta.textContent = metaParts.join(" · ");
+            card.appendChild(meta);
+        }
+
+        container.appendChild(card);
+    });
+}
+
+function triggerDownloadDataUrl(dataUrl, fileName) {
+    const a = document.createElement("a");
+    a.href = dataUrl;
+    a.download = fileName;
+    a.rel = "noopener";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+}
+
+function findActiveCanvas() {
+    const gameEl = document.getElementById("game");
+    const canvases = gameEl ? Array.from(gameEl.querySelectorAll("canvas")) : [];
+    let best = null;
+    let bestArea = 0;
+
+    for (const c of canvases) {
+        const area = (c.width || 0) * (c.height || 0);
+        if (area > bestArea) {
+            bestArea = area;
+            best = c;
+        }
+    }
+    return best;
+}
+
+function hasNonBlankPixels(ctx2d, width, height) {
+    try {
+        const sampleW = Math.min(width, 64);
+        const sampleH = Math.min(height, 64);
+        const img = ctx2d.getImageData(0, 0, sampleW, sampleH).data;
+        for (let i = 0; i < img.length; i += 4) {
+            if (img[i] > 6 || img[i + 1] > 6 || img[i + 2] > 6 || img[i + 3] > 0) {
+                return true;
+            }
+        }
+        return false;
+    } catch (_) {
+        return true;
+    }
+}
+
+async function captureGamePng(romFileName) {
+    const pngName = getRomPngName(romFileName);
+
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+    const targetCanvas = findActiveCanvas();
+    if (!targetCanvas || targetCanvas.width === 0 || targetCanvas.height === 0) {
+        throw new Error("No active emulator canvas with non-zero dimensions");
+    }
+
+    const exportCanvas = document.createElement("canvas");
+    exportCanvas.width = targetCanvas.width;
+    exportCanvas.height = targetCanvas.height;
+    const ctx2d = exportCanvas.getContext("2d");
+
+    try {
+        ctx2d.drawImage(targetCanvas, 0, 0);
+    } catch (drawErr) {
+        throw new Error(`Canvas drawImage failed: ${drawErr.message}`);
+    }
+
+    if (!hasNonBlankPixels(ctx2d, exportCanvas.width, exportCanvas.height)) {
+        throw new Error("Captured frame appears completely blank/black");
+    }
+
+    let dataUrl = "";
+    try {
+        dataUrl = exportCanvas.toDataURL("image/png");
+    } catch (exportErr) {
+        throw new Error(`Canvas toDataURL blocked/failed: ${exportErr.message}`);
+    }
+
+    if (!dataUrl || !dataUrl.startsWith("data:image/png")) {
+        throw new Error("Invalid PNG data URL generated");
+    }
+
+    capturedShots = capturedShots.filter((s) => s.pngName !== pngName);
+    capturedShots.unshift({ pngName, dataUrl });
+    renderShotsStrip();
+
+    if (document.getElementById("auto-download-png").checked) {
+        triggerDownloadDataUrl(dataUrl, pngName);
+    }
+
+    return pngName;
+}
+
+async function manualSnapActiveRom() {
+    if (activeIndex < 0 || !romEntries[activeIndex]) {
+        log("No active ROM loaded to snap.", "warn");
+        return;
+    }
+    try {
+        const savedName = await captureGamePng(romEntries[activeIndex].fileName);
+        romEntries[activeIndex].pngName = savedName;
+        saveToLocalStorage();
+        renderLists();
+        log(`Captured ${savedName} in preview grid (use Save PNG to download).`, "pass");
+    } catch (err) {
+        log(`Manual snap failed: ${err.message}`, "fail");
+    }
+}
+
+function renderShotsStrip() {
+    const strip = document.getElementById("shots-strip");
+    const countEl = document.getElementById("shot-count");
+    const dlAllBtn = document.getElementById("btn-download-all-shots");
+
+    countEl.textContent = capturedShots.length;
+    dlAllBtn.disabled = capturedShots.length === 0;
+
+    if (capturedShots.length === 0) {
+        strip.innerHTML = `<span class="shots-empty-msg">Screenshots appear here 5 wide and stack vertically as &lt;rom-name&gt;.png when Capture PNG is ON.</span>`;
+        return;
+    }
+
+    strip.innerHTML = "";
+    capturedShots.forEach(shot => {
+        const card = document.createElement("div");
+        card.className = "shot-thumb";
+
+        const img = document.createElement("img");
+        img.src = shot.dataUrl;
+        img.alt = shot.pngName;
+        img.title = shot.pngName;
+
+        const name = document.createElement("div");
+        name.className = "shot-thumb-name";
+        name.textContent = shot.pngName;
+        name.title = shot.pngName;
+
+        const link = document.createElement("a");
+        link.href = shot.dataUrl;
+        link.download = shot.pngName;
+        link.textContent = "Save PNG";
+
+        card.appendChild(img);
+        card.appendChild(name);
+        card.appendChild(link);
+        strip.appendChild(card);
+    });
+}
+
+function downloadAllShots() {
+    capturedShots.forEach((shot, idx) => {
+        setTimeout(() => triggerDownloadDataUrl(shot.dataUrl, shot.pngName), idx * 150);
+    });
+    log(`Triggered download for ${capturedShots.length} PNG screenshot(s).`, "info");
+}
+
+function clearShots() {
+    capturedShots = [];
+    renderShotsStrip();
+}
+
+function buildFailedReportText() {
+    const sysKey = document.getElementById("system-select").value;
+    const sys = SYSTEMS[sysKey];
+    const failed = romEntries.filter(r => r.status === "fail");
+
+    const lines = [
+        `EmulatorJS 4.2.3 — Failed ROMs Report`,
+        `System: ${sys.name} (${sysKey}) | Core: ${sys.core}`,
+        `Exported: ${new Date().toISOString()}`,
+        `Failed Count: ${failed.length} / ${romEntries.length}`,
+        `------------------------------------------------------------`
+    ];
+
+    failed.forEach((item, i) => {
+        const reason = item.note ? ` -> ${item.note}` : "";
+        lines.push(`${i + 1}. ${item.fileName}${reason}`);
+    });
+
+    return lines.join("\n");
+}
+
+async function copyFailedRoms() {
+    const failed = romEntries.filter(r => r.status === "fail");
+    if (failed.length === 0) return;
+
+    const text = buildFailedReportText();
+    const btn = document.getElementById("btn-copy-failed");
+
+    try {
+        await navigator.clipboard.writeText(text);
+    } catch (_) {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        ta.remove();
+    }
+
+    const orig = btn.textContent;
+    btn.textContent = "Copied!";
+    setTimeout(() => { btn.textContent = orig; }, 1500);
+    log(`Copied ${failed.length} failed ROM(s) to clipboard.`, "info");
+}
+
+function exportFailedTxt() {
+    const failed = romEntries.filter(r => r.status === "fail");
+    if (failed.length === 0) return;
+
+    const sysKey = document.getElementById("system-select").value;
+    const text = buildFailedReportText();
+    const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `failed-roms-${sysKey}-${Date.now()}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+    log(`Exported ${failed.length} failed ROM(s) to .txt file.`, "info");
+}
+
+function clearEmulator() {
+    if (activeCheckTimer) {
+        clearInterval(activeCheckTimer);
+        activeCheckTimer = null;
+    }
+    if (activePauseTimer) {
+        clearTimeout(activePauseTimer);
+        activePauseTimer = null;
+    }
+
+    try {
+        if (window.EJS_emulator && typeof window.EJS_emulator.pause === "function") {
+            window.EJS_emulator.pause();
+        }
+    } catch (_) {}
+
+    const ejsKeys = [
+        "EJS_player", "EJS_core", "EJS_gameName", "EJS_gameUrl",
+        "EJS_biosUrl", "EJS_pathtodata", "EJS_gameParentUrl",
+        "EJS_startOnLoaded", "EJS_emulator", "EJS_onGameStart"
+    ];
+    ejsKeys.forEach((k) => {
+        try { delete window[k]; } catch (_) { window[k] = undefined; }
+    });
+
+    document.querySelectorAll('script[data-ejs-injected="true"]').forEach(s => s.remove());
+    document.getElementById("emulator-wrapper").innerHTML = '<div id="game"></div>';
+    resetPhases();
+}
+
+function testSingleRom(index) {
+    return new Promise(async (resolve) => {
+        const entry = romEntries[index];
+        if (!entry) return resolve(false);
+
+        const sysKey = document.getElementById("system-select").value;
+        const sys = SYSTEMS[sysKey];
+        const timeoutMs = (parseInt(document.getElementById("timeout-sec").value, 10) || 20) * 1000;
+        const pauseSec = Math.max(0, parseInt(document.getElementById("pause-sec").value, 10));
+        const shouldCapturePng = isCapturePngEnabled();
+        const startTime = performance.now();
+
+        currentRomStartPerf = startTime;
+        lastCurrentRomMs = 0;
+        renderTimersBar();
+
+        function finishRom(passed) {
+            lastCurrentRomMs = Math.round(performance.now() - startTime);
+            currentRomStartPerf = null;
+            renderTimersBar();
+            resolve(passed);
+        }
+
+        activeIndex = index;
+        entry.status = "testing";
+        entry.note = "";
+        capturedErrors = [];
+        renderLists();
+
+        document.getElementById("active-rom-label").textContent = entry.fileName;
+        document.getElementById("active-core-label").textContent = `[core: ${sys.core}]`;
+
+        clearEmulator();
+        log(`Testing [${index + 1}/${romEntries.length}]: ${entry.fileName} (core: ${sys.core})`);
+
+        // PHASE 1: Verify ROM accessibility
+        setPhase(1, "active");
+        try {
+            const headRes = await fetch(entry.url, { method: "HEAD", cache: "no-store" });
+            if (!headRes.ok) {
+                throw new Error(`HTTP ${headRes.status} ${headRes.statusText}`);
+            }
+            const cType = (headRes.headers.get("content-type") || "").toLowerCase();
+            if (cType.includes("text/html")) {
+                throw new Error("Server returned text/html instead of ROM binary");
+            }
+            setPhase(1, "done");
+        } catch (err) {
+            setPhase(1, "error");
+            entry.status = "fail";
+            entry.note = `Phase 1 ROM check failed: ${err.message}`;
+            entry.durationMs = Math.round(performance.now() - startTime);
+            entry.testedAt = new Date().toISOString();
+            log(`FAIL (${entry.fileName}): ${entry.note} [${formatSecondsTenths(entry.durationMs)}]`, "fail");
+            saveToLocalStorage();
+            renderLists();
+            return finishRom(false);
+        }
+
+        // PHASE 2: Inject data/loader.js
+        setPhase(2, "active");
+        let gameStartedFlag = false;
+
+        window.EJS_player = "#game";
+        window.EJS_core = sys.core;
+        window.EJS_gameName = entry.fileName;
+        window.EJS_gameUrl = entry.url;
+        window.EJS_biosUrl = sys.bios || "";
+        window.EJS_pathtodata = "data/";
+        window.EJS_startOnLoaded = true;
+        window.EJS_onGameStart = function () {
+            gameStartedFlag = true;
+        };
+
+        const script = document.createElement("script");
+        script.src = "data/loader.js";
+        script.dataset.ejsInjected = "true";
+        script.onerror = () => {
+            setPhase(2, "error");
+            entry.status = "fail";
+            entry.note = "Failed to load data/loader.js";
+            entry.durationMs = Math.round(performance.now() - startTime);
+            entry.testedAt = new Date().toISOString();
+            log(`FAIL (${entry.fileName}): ${entry.note} [${formatSecondsTenths(entry.durationMs)}]`, "fail");
+            saveToLocalStorage();
+            renderLists();
+            finishRom(false);
+        };
+        document.body.appendChild(script);
+
+        // PHASE 3: Poll emulator + canvas boot, pause, then optionally capture PNG
+        let bootDetected = false;
+
+        activeCheckTimer = setInterval(() => {
+            const elapsed = performance.now() - startTime;
+            const canvas = findActiveCanvas();
+            const hasEmu = Boolean(window.EJS_emulator);
+
+            if (hasEmu) {
+                setPhase(2, "done");
+                setPhase(3, "active");
+            }
+
+            if (!bootDetected && (gameStartedFlag || (hasEmu && canvas && canvas.width > 0 && canvas.height > 0))) {
+                bootDetected = true;
+                clearInterval(activeCheckTimer);
+                activeCheckTimer = null;
+
+                const waitMs = (Number.isNaN(pauseSec) ? 10 : pauseSec) * 1000;
+                log(`Loaded ${entry.fileName} — pausing ${(waitMs / 1000).toFixed(0)}s (PNG capture: ${shouldCapturePng ? "ON" : "OFF"})...`, "info");
+
+                activePauseTimer = setTimeout(async () => {
+                    activePauseTimer = null;
+                    if (!shouldCapturePng) {
+                        setPhase(3, "done");
+                        const totalMs = Math.round(performance.now() - startTime);
+                        entry.status = "pass";
+                        entry.durationMs = totalMs;
+                        entry.testedAt = new Date().toISOString();
+                        entry.note = `Booted in ${(totalMs / 1000).toFixed(2)}s (PNG capture off)`;
+                        log(`PASS (${entry.fileName}): ${entry.note}`, "pass");
+                        saveToLocalStorage();
+                        renderLists();
+                        finishRom(true);
+                        return;
+                    }
+
+                    try {
+                        const savedPngName = await captureGamePng(entry.fileName);
+                        setPhase(3, "done");
+
+                        const totalMs = Math.round(performance.now() - startTime);
+                        entry.status = "pass";
+                        entry.pngName = savedPngName;
+                        entry.durationMs = totalMs;
+                        entry.testedAt = new Date().toISOString();
+                        entry.note = `Captured ${savedPngName} after ${(waitMs / 1000).toFixed(0)}s pause`;
+                        log(`PASS (${entry.fileName}): Preview ready as ${savedPngName} (${formatSecondsTenths(totalMs)})`, "pass");
+                    } catch (shotErr) {
+                        setPhase(3, "error");
+                        const totalMs = Math.round(performance.now() - startTime);
+                        entry.status = "fail";
+                        entry.durationMs = totalMs;
+                        entry.testedAt = new Date().toISOString();
+                        entry.note = `PNG capture failed: ${shotErr.message}`;
+                        log(`FAIL (${entry.fileName}): ${entry.note} [${formatSecondsTenths(totalMs)}]`, "fail");
+                    }
+
+                    saveToLocalStorage();
+                    renderLists();
+                    finishRom(entry.status === "pass");
+                }, waitMs);
+                return;
+            }
+
+            if (!bootDetected && elapsed >= timeoutMs) {
+                clearInterval(activeCheckTimer);
+                activeCheckTimer = null;
+                setPhase(hasEmu ? 3 : 2, "error");
+
+                const errDetail = capturedErrors.length ? ` | Errors: ${capturedErrors.join("; ")}` : "";
+                entry.status = "fail";
+                entry.durationMs = Math.round(elapsed);
+                entry.testedAt = new Date().toISOString();
+                entry.note = `Timed out after ${timeoutMs / 1000}s (emu=${hasEmu}, canvas=${Boolean(canvas)})${errDetail}`;
+                log(`FAIL (${entry.fileName}): ${entry.note}`, "fail");
+                saveToLocalStorage();
+                renderLists();
+                return finishRom(false);
+            }
+        }, 300);
+    });
+}
+
+async function startBatchTest() {
+    if (isBatchRunning || romEntries.length === 0) return;
+    isBatchRunning = true;
+    batchElapsedMs = 0;
+    batchRunStartPerf = performance.now();
+    renderTimersBar();
+
+    document.getElementById("btn-run-all").disabled = true;
+    document.getElementById("btn-stop").disabled = false;
+
+    const skipPassed = document.getElementById("skip-passed").checked;
+    const retryFailed = document.getElementById("retry-failed").checked;
+    log("=== Starting batch ROM verification ===", "info");
+
+    for (let i = 0; i < romEntries.length; i++) {
+        if (!isBatchRunning) break;
+        const st = romEntries[i].status;
+
+        if (st === "pass" && skipPassed) continue;
+        if (st === "fail" && !retryFailed) continue;
+
+        await testSingleRom(i);
+        await new Promise(r => setTimeout(r, BATCH_GAP_MS));
+    }
+
+    if (batchRunStartPerf !== null) {
+        batchElapsedMs += performance.now() - batchRunStartPerf;
+        batchRunStartPerf = null;
+    }
+    isBatchRunning = false;
+    renderTimersBar();
+
+    document.getElementById("btn-run-all").disabled = false;
+    document.getElementById("btn-stop").disabled = true;
+    log(`=== Batch ROM verification finished (Batch elapsed: ${formatDurationClock(batchElapsedMs)}) ===`, "info");
+}
+
+function stopBatchTest() {
+    if (!isBatchRunning) return;
+    if (batchRunStartPerf !== null) {
+        batchElapsedMs += performance.now() - batchRunStartPerf;
+        batchRunStartPerf = null;
+    }
+    if (currentRomStartPerf !== null) {
+        lastCurrentRomMs = Math.round(performance.now() - currentRomStartPerf);
+        currentRomStartPerf = null;
+    }
+    isBatchRunning = false;
+    if (activeCheckTimer) {
+        clearInterval(activeCheckTimer);
+        activeCheckTimer = null;
+    }
+    if (activePauseTimer) {
+        clearTimeout(activePauseTimer);
+        activePauseTimer = null;
+    }
+    renderTimersBar();
+    document.getElementById("btn-run-all").disabled = false;
+    document.getElementById("btn-stop").disabled = true;
+    log("Batch test stopped. Progress is saved.", "warn");
+}
+
+function resetAllStatuses() {
+    if (isBatchRunning) return;
+    romEntries.forEach(r => {
+        r.status = "untested";
+        r.note = "";
+        r.durationMs = 0;
+        r.testedAt = "";
+        r.pngName = "";
+    });
+    saveToLocalStorage();
+    renderLists();
+    renderTimersBar();
+    log("Reset all ROM test statuses to Not Tested.", "warn");
+}
+
+function saveProgressFile() {
+    const sysKey = document.getElementById("system-select").value;
+    const payload = {
+        format: "ejs423-rom-tester-progress",
+        version: 2,
+        system: sysKey,
+        core: SYSTEMS[sysKey].core,
+        savedAt: new Date().toISOString(),
+        timers: {
+            lastCurrentRomMs,
+            batchElapsedMs: Math.round(getLiveBatchElapsedMs()),
+            sessionTotalMs: Math.round(sessionTotalMs)
+        },
+        summary: {
+            total: romEntries.length,
+            pass: romEntries.filter(r => r.status === "pass").length,
+            fail: romEntries.filter(r => r.status === "fail").length,
+            untested: romEntries.filter(r => r.status === "untested").length
+        },
+        results: romEntries
+    };
+
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `rom-test-progress-${sysKey}-${Date.now()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    log(`Saved progress file for ${sysKey} (${romEntries.length} ROMs).`, "pass");
+}
+
+function triggerLoadProgressFile() {
+    document.getElementById("load-progress-input").value = "";
+    document.getElementById("load-progress-input").click();
+}
+
+async function handleProgressFileSelected(event) {
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+
+    try {
+        const text = await file.text();
+        const data = JSON.parse(text);
+
+        if (data.system && SYSTEMS[data.system]) {
+            const sel = document.getElementById("system-select");
+            if (sel.value !== data.system) {
+                sel.value = data.system;
+                await scanSystemFolder(true);
+            }
+        }
+
+        const incomingList = Array.isArray(data.results) ? data.results : [];
+        const incomingMap = {};
+        incomingList.forEach(item => {
+            if (item && item.fileName) incomingMap[item.fileName] = item;
+        });
+
+        if (romEntries.length === 0 && incomingList.length > 0) {
+            const sysKey = document.getElementById("system-select").value;
+            const sys = SYSTEMS[sysKey];
+            romEntries = incomingList.map(item => ({
+                fileName: item.fileName,
+                url: item.url || (sys.path + encodeURIComponent(item.fileName)),
+                status: ["pass", "fail", "untested"].includes(item.status) ? item.status : "untested",
+                note: item.note || "",
+                durationMs: item.durationMs || 0,
+                testedAt: item.testedAt || "",
+                pngName: item.pngName || ""
+            }));
+        } else {
+            applySavedMap(incomingMap);
+        }
+
+        saveToLocalStorage();
+        renderLists();
+        renderTimersBar();
+        log(`Loaded progress from "${file.name}". Ready to continue.`, "pass");
+    } catch (err) {
+        log(`Failed to load progress file: ${err.message}`, "fail");
+    }
+}
+
+window.addEventListener("DOMContentLoaded", () => {
+    initSystems();
+    syncCapturePngControls();
+    startTimersLoop();
+    scanSystemFolder(false);
+});
+</script>
+</body>
+</html>
